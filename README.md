@@ -11,6 +11,58 @@ taped out on TapeOut (`CreditPolicyGate`) reads eleven facts the contract measur
 | `circuit/` | Generator and exhaustive check of the circuit (stdlib Python) |
 | `tally-v4-master-package/` | The original spec and reference package, kept unchanged |
 
+## For judges
+
+The live app runs on X Layer mainnet and is served from DeWEB. Its vault uses a demo USDT with a faucet, so no real
+money is involved: you need OKX Wallet (or another EVM wallet) on X Layer and a little OKB for gas.
+
+<!-- Fill in after deploying, see "Deploy to X Layer mainnet". -->
+| | |
+|---|---|
+| App | `https://<id>.tapekit.org` |
+| Demo video | `<link>` |
+| TallyProtocol | `0x…` |
+| Credit policy | TapeOut circuit `#…` on processor `0x…` |
+| Demo USDT | `0x…` |
+| Credit line requests | `<Telegram or email>` |
+
+On a phone, open the app link in the browser inside the OKX app. The phone's own browser has no wallet.
+
+**In two minutes, no wallet needed**
+
+- **Invoices.** The vault is seeded with paid and open invoices. Open one to see the circuit's verdict, the eleven input
+  bits that produced it, and the client's record on chain.
+- **Credit policy → Ask the circuit.** Set any of the eleven inputs and the page asks the taped-out circuit on X Layer, a
+  free `eval`: the same call the vault makes before it pays an advance. All 2,048 combinations are open.
+- **Vault.** Liquidity, share price, utilization, and every fee, loss and recovery since launch.
+
+**As a liquidity provider, one account.** Connect, press **Get demo USDT** (10,000 per press), deposit on the **Vault**
+page, then withdraw part of it.
+
+**A full invoice round, two accounts.** The contract refuses an invoice whose supplier and client are the same wallet,
+so add a second account in OKX Wallet.
+
+1. **Account A, the supplier.** On **New invoice**, choose any PDF, PNG or JPEG (one document can back only one
+   invoice), enter account B's address, 100 to 400 USDT and 30 days, then **Encrypt and register**. Keep the
+   `.tally.json` file that downloads and copy the payment link.
+2. **Account B, the client.** Open the payment link, choose the `.tally.json` file, press **Decrypt and compare with
+   the chain**, then **Accept invoice**. Accepting reveals the document's SHA-256, which only the decrypted file gives.
+3. **Account A.** The circuit now approves tier 1, 70% for a new client, and the page says the client has no credit
+   line. That is the fraud rule at work: the vault advances nothing against a wallet its owner has not vetted, or a
+   supplier could invoice a wallet it controls, which is exactly what account B is. Send account B's address to the
+   contact above and we set a credit line as soon as we see it. Then **Draw**: the advance lands in account A.
+4. **Account B.** Press **Get demo USDT**, then **Pay**. The vault keeps its fee, account A receives the rest of its
+   reserve, and the client's record goes up: account B's next invoice is advanced at 80%, and at 90% after three
+   on-time payments.
+
+Worth trying on purpose: for a new client, an invoice above about a quarter of the vault (the Vault page shows its
+size) is refused with verdict 010, and a due date more than 60 days out with 110.
+
+Mainnet has no time travel, so late payment, the overdue mark-down, write-off and recovery cannot be tried live. The
+Foundry tests cover them (`test_LateSettlementDropsOneTier`, `test_FlagOverdueMarksDownSharePriceAtOnce`,
+`test_OverdueAndWriteOffWaitForTheirTime`, `test_RecoveryAfterWriteOffGoesToLps`), and a local run below can move the
+clock.
+
 ## Try it locally
 
 Needs Node 18+, [Foundry](https://getfoundry.sh) and Python 3. Three terminals:
@@ -39,8 +91,8 @@ VITE_DEV_WALLET=true
 cd app && npm install && npm run dev
 ```
 
-`VITE_DEV_WALLET=true` replaces the browser wallet with anvil's unlocked accounts, picked by `?as=`. It only exists in
-`npm run dev`; production builds do not contain it.
+`VITE_DEV_WALLET=true` replaces the browser wallet with anvil's unlocked accounts, picked by `?as=`, even when OKX
+Wallet or MetaMask is installed. It only exists in `npm run dev`; production builds do not contain it.
 
 | URL | Role |
 |---|---|
@@ -51,7 +103,15 @@ cd app && npm install && npm run dev
 | `localhost:5173/?as=0` | Vault owner (sets credit lines) |
 
 A full round: deposit as 1, register an invoice as 2 for client 3 (keep the downloaded `.tally.json` and the link),
-open the link as 3, load the file, accept, go back to 2 and draw the advance, then pay as 3.
+open the link as 3, load the file, accept, go back to 2 and draw the advance, then pay as 3. The link drops `?as=`, so
+put it back before the `#`: `localhost:5173/?as=3#inv=1&k=...`.
+
+Late payment, overdue and write-off need the clock to move. This moves anvil 31 days ahead (the page follows chain
+time); a fresh `anvil` plus the deploy script resets everything, at the same addresses.
+
+```bash
+cast rpc evm_increaseTime 2678400 --rpc-url http://127.0.0.1:8545 && cast rpc evm_mine --rpc-url http://127.0.0.1:8545
+```
 
 ## Checks
 
@@ -112,11 +172,25 @@ says so. `SwitchToLiveCircuit` (same script file) moves it to the taped-out circ
 with seven days' notice after. `cast send <protocol> "freezeCircuit()"` from the owner makes the current circuit
 permanent.
 
+### Before judging
+
+Judges see an empty vault unless it is seeded. With the owner wallet and two client wallets you control:
+
+1. On **Credit policy**, give both client wallets a credit line (25,000 is plenty).
+2. Deposit 2,000 demo USDT on **Vault**.
+3. Make one client seasoned: three invoices of 20 USDT to it, each drawn and paid at once. It now gets 90%, the other
+   70%.
+4. Record the demo video (script in `tally-v4-master-package/docs/08`, section 4), then top the vault up to about 10,000
+   so several judges can draw at once without reaching the 85% cap.
+5. Fill the table under "For judges", and watch its contact channel while judging runs: each request is one
+   **Set credit line** on **Credit policy** (2,000 USDT per judge wallet covers the suggested invoices).
+
 ## What is and is not verified
 
 Verified on a local chain through the real UI: deposit, register (encrypt, file handoff, link), document check, accept,
 dispute, every circuit verdict and tier, draw, on-time and late payment, overdue mark-down, write-off, recovery,
-withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 25 of 25, two of them fuzzing the share accounting.
+withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 25 of 25, two
+of them fuzzing the share accounting.
 
 Not run from here: the mainnet tape-out and deployment (they need your key and OKB) and the DeWEB upload.
 

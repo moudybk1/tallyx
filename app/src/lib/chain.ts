@@ -16,6 +16,7 @@ declare global {
   interface Window {
     okxwallet?: any;
     ethereum?: any;
+    tallyDevWallet?: any; // dev-wallet.ts, `npm run dev` only
   }
 }
 
@@ -25,7 +26,10 @@ export const publicClient = createPublicClient({
   pollingInterval: 1_500,
 });
 
-export const injectedProvider = (): any => window.okxwallet ?? window.ethereum ?? null;
+// The anvil dev wallet comes first, or an installed OKX Wallet would take over a local rehearsal it cannot reach.
+// import.meta.env.DEV is false in production builds, so there the extensions are all that is looked at.
+export const injectedProvider = (): any =>
+  (import.meta.env.DEV ? window.tallyDevWallet : undefined) ?? window.okxwallet ?? window.ethereum ?? null;
 
 async function ensureChain(provider: any): Promise<void> {
   const want = `0x${chain.id.toString(16)}`;
