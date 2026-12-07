@@ -1,10 +1,11 @@
-// The board behind every page, after the Raven site: a circuit board in perspective. On it lies the newest invoice on
+// The board behind every page: a circuit board in perspective. On it lies the newest invoice on
 // the vault, a glowing sheet with its real number, dates, parties, total and document fingerprint (its line items are
 // encrypted, so they show redacted); a bus of traces carries it to the CreditPolicyGate chip, and three stamp blocks
-// stand for the advance tiers, 70, 80 and 90%. Traces glow hot near what they leave and cool to red further out.
+// stand for the advance tiers, 70, 80 and 90%. Traces glow ice-white near what they leave and cool to deep cobalt further out.
 // Drawn in a 2D canvas (no WebGL, no files): projected by hand, the sheet and stamps mapped on in thin strips, then
 // grain and a cheap bloom. On the home page the camera glides between shots as the scenes scroll past.
 import { useEffect, useRef } from 'preact/hooks';
+import { FOLD_T } from './components';
 
 type P2 = [number, number]; // a point on the board: x to the right, z away from the viewer
 type P3 = [number, number, number];
@@ -27,16 +28,16 @@ const TIERS: Chip[] = [
 ];
 const CHIPS = [POLICY, ...TIERS];
 
-// home: hero (the invoice), how (invoice to circuit), vault (the tiers), invoices. The last is also the shot behind
-// every other page.
+// home: hero (the invoice), how (invoice to circuit), vault (the tiers). The fourth shot is the one behind
+// every page inside the app.
 const WIDE: Shot[] = [
-  { at: [0, 0], dist: 8.6, yaw: 16, pitch: 52, sx: 0.31, sy: 0.6 },
+  { at: [0, 0], dist: 8.6, yaw: 16, pitch: 52, sx: 0.28, sy: 0.6 },
   { at: [2.9, 0.6], dist: 12.6, yaw: -14, pitch: 48, sx: 0.56, sy: 0.3 },
   { at: T, dist: 8.1, yaw: -16, pitch: 31, sx: 0.31, sy: 0.56 },
   { at: [-9.5, 3], dist: 14, yaw: 8, pitch: 54, sx: 0.5, sy: 0.5 },
 ];
 const NARROW: Shot[] = [
-  { at: [0, 0], dist: 11.5, yaw: 12, pitch: 56, sx: 0.5, sy: 0.43 },
+  { at: [0, 0], dist: 13.4, yaw: 12, pitch: 56, sx: 0.5, sy: 0.45 }, // the sheet between the headline and the words
   { at: [3.2, 0.5], dist: 16.5, yaw: -50, pitch: 50, sx: 0.6, sy: 0.22 }, // the bus runs away from the viewer
   { at: T, dist: 9.5, yaw: -14, pitch: 34, sx: 0.5, sy: 0.33 },
   { at: [-9.5, 3], dist: 16, yaw: 8, pitch: 56, sx: 0.5, sy: 0.45 },
@@ -140,10 +141,10 @@ const PIECES = WIRES.flatMap((w) => cut(w.pts, w.tier, w.link));
 const FAR_PIECES = FAR.flatMap((pts) => cut(pts, 3));
 const PULSES = WIRES.filter((w) => !w.pad && w.tier === 0);
 
-// hot white near a chip, through orange, to a dark red that barely reads
+// ice white near a chip, through glacier sky and cobalt, to a deep slate blue that barely reads (Silicon Cobalt)
 const RAMP: P3[] = [
-  [30, 9, 4], [64, 15, 5], [112, 24, 7], [168, 34, 9], [220, 48, 12], [255, 70, 20],
-  [255, 98, 28], [255, 130, 40], [255, 166, 66], [255, 202, 112], [255, 230, 172], [255, 246, 220],
+  [10, 16, 36], [14, 26, 62], [18, 38, 100], [24, 54, 150], [30, 74, 200], [37, 99, 235],
+  [44, 128, 242], [56, 160, 246], [56, 189, 248], [125, 211, 252], [186, 230, 253], [236, 248, 255],
 ];
 const rgb = ([r, g, b]: P3, a = 1) => `rgba(${r},${g},${b},${a})`;
 const ramp = (i: number) => RAMP[Math.max(0, Math.min(RAMP.length - 1, Math.round(i * (RAMP.length - 1))))];
@@ -204,7 +205,7 @@ type Frame = { t: number; reveal: number; still: boolean; sheet: HTMLCanvasEleme
 
 function drawBoard(g: CanvasRenderingContext2D, c: Cam, W: number, Hh: number, fr: Frame) {
   g.globalCompositeOperation = 'source-over';
-  g.fillStyle = '#030303';
+  g.fillStyle = '#05080E'; // the bloom roughly doubles it, landing on the kit's dark canvas, #0B1120
   g.fillRect(0, 0, W, Hh);
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -255,7 +256,7 @@ function drawBoard(g: CanvasRenderingContext2D, c: Cam, W: number, Hh: number, f
 
   // light the board pools around the sheet and each chip
   g.globalCompositeOperation = 'lighter';
-  pool(g, c, { x: PAPER.x, z: PAPER.z, s: PAPER.l * 0.8 }, fr.reveal, 0.22);
+  pool(g, c, { x: PAPER.x, z: PAPER.z, s: PAPER.l * 0.8 }, fr.reveal, 0.1);
   for (const k of CHIPS) pool(g, c, k, fr.reveal);
   g.globalCompositeOperation = 'source-over';
 
@@ -339,9 +340,9 @@ function pool(g: CanvasRenderingContext2D, c: Cam, k: { x: number; z: number; s:
   g.translate(o[0], o[1]);
   g.scale(1, ry / rx);
   const grad = g.createRadialGradient(0, 0, 0, 0, 0, rx);
-  grad.addColorStop(0, rgb([255, 120, 36], strength * on));
-  grad.addColorStop(0.45, rgb([255, 80, 20], strength * 0.35 * on));
-  grad.addColorStop(1, rgb([255, 60, 10], 0));
+  grad.addColorStop(0, rgb([56, 140, 248], strength * on));
+  grad.addColorStop(0.45, rgb([37, 99, 235], strength * 0.35 * on));
+  grad.addColorStop(1, rgb([29, 78, 216], 0));
   g.fillStyle = grad;
   g.fillRect(-rx, -rx, rx * 2, rx * 2);
   g.restore();
@@ -426,14 +427,19 @@ function paper(g: CanvasRenderingContext2D, c: Cam, fr: Frame) {
     g.lineJoin = 'round';
     g.stroke();
   };
-  outline(quad(0.2, -0.16, 0.004), 'rgba(12,9,7,0.92)', rgb([255, 110, 40], 0.22 * on), 1);
-  outline(quad(0.1, -0.08, 0.012), 'rgba(14,10,8,0.94)', rgb([255, 120, 44], 0.32 * on), 1.2);
-  const top = quad(0, 0, 0.02);
-  outline(top, 'rgba(17,12,9,0.96)', rgb([255, 168, 92], 0.85 * on), 2);
+  outline(quad(0.2, -0.16, 0.004), 'rgba(8,13,26,0.94)', rgb([37, 99, 235], 0.12 * on), 1);
+  outline(quad(0.1, -0.08, 0.012), 'rgba(10,16,32,0.96)', rgb([56, 140, 248], 0.18 * on), 1);
+  outline(sheetTop, 'rgba(15,23,42,0.98)', rgb([125, 211, 252], 0.4 * on), 1.25);
+}
+const sheetTop = (u: number, v: number): P3 => [PAPER.x + (u - 0.5) * PAPER.w, 0.02, PAPER.z + (0.5 - v) * PAPER.l];
+
+/** The invoice's printed face, laid on after the bloom and the grain: crisp print, not a glowing screen. */
+function paperFace(g: CanvasRenderingContext2D, c: Cam, fr: Frame) {
+  const on = Math.min(1, fr.reveal / 2.5);
   if (on <= 0) return;
   g.save();
   g.globalAlpha = on;
-  mapTexture(g, c, fr.sheet, top, 8, 6);
+  mapTexture(g, c, fr.sheet, sheetTop, 8, 6);
   g.restore();
 }
 
@@ -495,19 +501,19 @@ function chip(g: CanvasRenderingContext2D, c: Cam, k: Chip, fr: Frame) {
     const lo = corner(0.5, base);
     if (!hi || !lo) continue;
     const light = g.createLinearGradient(hi[0], hi[1], lo[0], lo[1]);
-    light.addColorStop(0, rgb([255, 200, 96], glow));
-    light.addColorStop(0.5, rgb([255, 136, 38], glow));
-    light.addColorStop(1, rgb([214, 64, 16], glow));
+    light.addColorStop(0, rgb([56, 160, 246], glow * 0.7));
+    light.addColorStop(0.5, rgb([37, 99, 235], glow * 0.6));
+    light.addColorStop(1, rgb([23, 60, 170], glow * 0.55));
     poly(g, [corner(0, base), corner(1, base), corner(1, top), corner(0, top)], light);
   }
 
   // the lid: a dark slab, its near edges catching the light from below
-  box(half * 1.02, top, top + lid, '#17110D', '#0F0C0A');
+  box(half * 1.02, top, top + lid, '#1E293B', '#0F172A');
   const y = top + lid;
   const e = half * 1.02;
   const edge = [P(-e, y, -e), P(e, y, -e), P(e, y, e), P(-e, y, e)];
   if (edge.every(Boolean)) {
-    g.strokeStyle = 'rgba(255,170,90,0.28)';
+    g.strokeStyle = 'rgba(125,211,252,0.28)';
     g.lineWidth = 1.2;
     g.beginPath();
     edge.forEach((p, i) => (i ? g.lineTo(p![0], p![1]) : g.moveTo(p![0], p![1])));
@@ -533,30 +539,12 @@ function chip(g: CanvasRenderingContext2D, c: Cam, k: Chip, fr: Frame) {
     return;
   }
 
-  // the policy chip carries the five-stroke tally
-  const strokes: [P2, P2][] = [];
-  const L = k.s * 0.18;
-  for (let i = 0; i < 4; i++) {
-    const x = (i - 1.5) * k.s * 0.083;
-    strokes.push([[x, -L], [x, L]]);
-  }
-  strokes.push([[-k.s * 0.225, -L * 0.5], [k.s * 0.225, L * 0.5]]);
-  const breathe = fr.still ? 1 : 0.85 + 0.15 * Math.sin(fr.t * 1.6 + k.mark);
-  for (const [glow, w] of [[[255, 96, 28], 0.058], [[255, 214, 150], 0.026]] as [P3, number][]) {
-    g.strokeStyle = rgb(glow, on * breathe * (w > 0.04 ? 0.5 : 0.95));
-    g.lineWidth = (w * k.s * c.F) / zc;
-    g.lineCap = 'butt';
-    g.beginPath();
-    for (const [a, b] of strokes) {
-      const A = P(a[0], y + 0.001, a[1]);
-      const B = P(b[0], y + 0.001, b[1]);
-      if (!A || !B) continue;
-      g.moveTo(A[0], A[1]);
-      g.lineTo(B[0], B[1]);
-    }
-    g.stroke();
-  }
-  g.lineCap = 'round';
+  // the policy chip carries the Dual-Fold T: the policy is the chip. The mark's 172-unit box spans 46% of the lid.
+  const u = (k.s * 0.46) / 172;
+  g.save();
+  g.globalAlpha = on * (fr.still ? 1 : 0.88 + 0.12 * Math.sin(fr.t * 1.6 + k.mark));
+  for (const [pts, fill] of FOLD_T) poly(g, pts.map(([px, py]) => P((px - 124) * u, y + 0.001, (120 - py) * u)), fill ?? '#F8FAFC');
+  g.restore();
 }
 
 /** Halve the frame four times and add the three smallest back: a soft, wide glow for every bright thing. */
@@ -572,7 +560,7 @@ function bloom(g: CanvasRenderingContext2D, steps: HTMLCanvasElement[]) {
   const W = g.canvas.width;
   const Hh = g.canvas.height;
   g.imageSmoothingEnabled = true;
-  [0.28, 0.4, 0.55].forEach((a, i) => {
+  [0.2, 0.28, 0.36].forEach((a, i) => {
     g.globalAlpha = a;
     g.drawImage(steps[i + 1], 0, 0, W, Hh);
   });
@@ -595,10 +583,10 @@ function paintSheet(cv: HTMLCanvasElement, s: Sheet | null) {
   const g = cv.getContext('2d')!;
   const W = cv.width;
   const m = 60;
-  const ink = '#FFE9C6';
-  const dim = 'rgba(255,214,170,0.6)';
+  const ink = '#E2E8F0';
+  const dim = 'rgba(148,163,184,0.9)';
   const rule = (y: number) => {
-    g.fillStyle = 'rgba(255,190,130,0.38)';
+    g.fillStyle = 'rgba(148,163,184,0.35)';
     g.fillRect(m, y, W - 2 * m, 2);
   };
   const text = (t: string, x: number, y: number, font: string, color: string, align: CanvasTextAlign = 'left') => {
@@ -625,7 +613,7 @@ function paintSheet(cv: HTMLCanvasElement, s: Sheet | null) {
   // the items are encrypted in the supplier's browser, so the sheet shows them redacted
   text('ITEMS', m, 432, `500 20px ${MONO}`, dim);
   text('ENCRYPTED', W - m, 432, `500 20px ${MONO}`, dim, 'right');
-  g.fillStyle = 'rgba(255,176,104,0.4)';
+  g.fillStyle = 'rgba(56,189,248,0.22)';
   [[0.6, 0.18], [0.46, 0.15], [0.68, 0.2], [0.38, 0.13]].forEach(([a, b], i) => {
     const y = 466 + i * 62;
     box(g, m, y, (W - 2 * m) * a, 24, 5);
@@ -640,8 +628,8 @@ function paintSheet(cv: HTMLCanvasElement, s: Sheet | null) {
   text('DOCUMENT FINGERPRINT', m, 902, `500 20px ${MONO}`, dim);
   text(s?.print ?? '—', m, 944, `500 27px ${MONO}`, ink);
   if (!s?.stamp) return;
-  // the state, stamped across the items
-  const color = s.tone === 'deny' ? '#FF6060' : s.tone === 'ok' ? '#FF7A36' : '#FFD9A8';
+  // the state, stamped across the items, in the kit's dark-mode verdict colours
+  const color = s.tone === 'deny' ? '#FCA5A5' : s.tone === 'ok' ? '#6EE7B7' : '#BAE6FD';
   const label = s.stamp.toUpperCase();
   g.save();
   g.translate(W * 0.6, 566);
@@ -667,13 +655,13 @@ function paintSheet(cv: HTMLCanvasElement, s: Sheet | null) {
 function paintStamp(cv: HTMLCanvasElement, tier: number) {
   const g = cv.getContext('2d')!;
   const S = cv.width;
-  const color = '#FFB868';
+  const color = 'rgba(186,230,253,0.82)';
   g.clearRect(0, 0, S, S);
   g.strokeStyle = color;
-  g.lineWidth = 12;
+  g.lineWidth = 7;
   box(g, 26, 26, S - 52, S - 52, 26);
   g.stroke();
-  g.lineWidth = 4;
+  g.lineWidth = 2.5;
   box(g, 50, 50, S - 100, S - 100, 14);
   g.stroke();
   g.fillStyle = color;
@@ -792,7 +780,8 @@ export function Board({ home, sheet }: { home: boolean; sheet: Sheet | null }) {
       const s: Shot = { ...shot, yaw: shot.yaw + lean[0] * 3, pitch: shot.pitch - lean[1] * 2 };
       const cam = camera(s, W, Hh);
       const reveal = calm ? 99 : 1 + (OFF + 4) * (1 - (1 - Math.min(1, t / 2.2)) ** 3);
-      drawBoard(g, cam, W, Hh, { t, reveal, still: calm, sheet: sheetTex, stamps: stampTex });
+      const fr: Frame = { t, reveal, still: calm, sheet: sheetTex, stamps: stampTex };
+      drawBoard(g, cam, W, Hh, fr);
 
       // grain: knock specks out of everything lit, then let the bloom smooth the glow back over them
       if (pattern) {
@@ -804,17 +793,20 @@ export function Board({ home, sheet }: { home: boolean; sheet: Sheet | null }) {
         g.restore();
       }
       bloom(g, steps);
+      paperFace(g, cam, fr);
 
       // darken towards the edges
       const v = g.createRadialGradient(W * 0.5, Hh * 0.5, Math.min(W, Hh) * 0.35, W * 0.5, Hh * 0.5, Math.hypot(W, Hh) * 0.62);
       v.addColorStop(0, 'rgba(0,0,0,0)');
-      v.addColorStop(1, 'rgba(0,0,0,0.78)');
+      v.addColorStop(1, 'rgba(2,6,23,0.8)');
       g.fillStyle = v;
       g.fillRect(0, 0, W, Hh);
 
       const moving = Math.abs(shot.yaw - want.yaw) + Math.abs(shot.dist - want.dist) + Math.abs(shot.sx - want.sx) > 0.002;
-      if (!calm) raf = requestAnimationFrame(frame);
-      else if (moving) raf = requestAnimationFrame(frame);
+      // The home page keeps the board alive. Behind an app page it only finishes its opening reveal and the camera's
+      // glide, then sleeps: a full-screen bloom every frame costs phones battery while someone fills in a form.
+      // Scrolling, resizing or going back home wakes it (kick).
+      if (moving || (!calm && (homeRef.current || t < 2.4))) raf = requestAnimationFrame(frame);
       else raf = 0;
     };
     const kick = () => {
@@ -848,7 +840,7 @@ export function Board({ home, sheet }: { home: boolean; sheet: Sheet | null }) {
 
 // ------------------------------------------------------------------ marks
 
-/** The small red mark after a headline. */
+/** The small mark after a headline. */
 export function Star() {
   return (
     <svg class="star" viewBox="0 0 10 10" aria-hidden="true">

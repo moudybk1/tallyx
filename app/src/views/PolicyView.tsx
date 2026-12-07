@@ -7,6 +7,7 @@ import { fmtDate, fmtUsdt, isAddress40, parseUsdt, sameAddr } from '../lib/forma
 import { evaluatePolicy, readClientProfile, type ClientProfile, type Policy, type Snapshot } from '../lib/tally';
 
 const ALL_SAFETY_BITS = 0b111111;
+const CIRCUIT_TIMELOCK = 7n * 86_400n; // TallyProtocol.CIRCUIT_TIMELOCK: also how long a ready proposal stays executable
 
 export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; snap: Snapshot; policy: Policy | null; actions: Actions }) {
   if (!policy) {
@@ -59,17 +60,17 @@ export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; sna
                   </thead>
                   <tbody>
                     <tr>
-                      <td class="wrap">No advanced invoice paid on time yet</td>
+                      <td class="wrap">New, or repaid on time under ½× this invoice’s 90% advance</td>
                       <td>Starts at tier 1</td>
                       <td class="r num">70%</td>
                     </tr>
                     <tr>
-                      <td class="wrap">1–2 paid on time</td>
+                      <td class="wrap">Repaid on time ½–2× the advance</td>
                       <td>Starts at tier 2</td>
                       <td class="r num">80%</td>
                     </tr>
                     <tr>
-                      <td class="wrap">3 or more paid on time</td>
+                      <td class="wrap">Repaid on time 2× the advance or more</td>
                       <td>Starts at tier 3</td>
                       <td class="r num">90%</td>
                     </tr>
@@ -80,7 +81,7 @@ export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; sna
                     </tr>
                     <tr>
                       <td class="wrap">
-                        Would exceed 25% of the vault <small>ignored after 10 on-time payments</small>
+                        Would exceed 25% of the vault <small>ignored once 10× the advance is repaid on time</small>
                       </td>
                       <td>One tier lower</td>
                       <td class="r num">−10 pts</td>
@@ -94,8 +95,8 @@ export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; sna
                 </table>
               </div>
               <p class="prose quiet" style={{ marginTop: '10px', fontSize: '13px' }}>
-                A client lowered below tier 1 is also refused. Only invoices that were advanced count toward the record, so nobody builds history by cycling
-                money the vault never risked.
+                A client lowered below tier 1 is also refused. The record counts USDT repaid on time on advanced invoices, measured against the
+                advance being asked for, so neither cycling money the vault never risked nor a run of tiny invoices builds history for a large one.
               </p>
             </div>
           </div>
@@ -157,6 +158,14 @@ export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; sna
 function Governance({ policy, now }: { policy: Policy; now: bigint }) {
   if (policy.frozen) {
     return <div class="note tone-ok">Nobody. The circuit is frozen: this vault can never be pointed at another policy.</div>;
+  }
+  if (policy.pendingEta > 0n && now > policy.pendingEta + CIRCUIT_TIMELOCK) {
+    return (
+      <p class="prose">
+        The owner proposed adapter <Addr value={policy.pendingAdapter} />, but the proposal lapsed on {fmtDate(policy.pendingEta + CIRCUIT_TIMELOCK)} without taking effect. A
+        replacement now needs a new proposal and another 7 days’ notice.
+      </p>
+    );
   }
   if (policy.pendingEta > 0n) {
     return (
@@ -222,7 +231,7 @@ function Explorer({ policy }: { policy: Policy }) {
           {chain.name} as a free read, the same call the vault makes before it pays an advance. All 2,048 combinations are open to anyone.
         </p>
 
-        {result ? (
+        {result && result.bits === bits ? (
           <VerdictBand verdict={result.verdict} tier={result.tier} tone={verdictTone(result.verdict)} />
         ) : (
           <div class="skeleton" style={{ height: '58px' }} />
@@ -297,7 +306,7 @@ function CreditLines({ shell, actions }: { shell: Shell; actions: Actions }) {
         <p class="prose" style={{ marginBottom: '14px' }}>
           Only you, the vault owner, see this. The vault advances nothing against a client without a line; set it to 0 to stop new advances.
         </p>
-        <Field id="c-client" label="Client wallet" error={tried && !clientOk ? 'Enter a wallet address: 0x followed by 40 hex characters.' : ''}>
+        <Field id="c-client" label="Client wallet" error={tried && !clientOk ? 'Enter a wallet address: 0x followed by 40 hex characters, copied exactly (its capital letters are a checksum).' : ''}>
           <input id="c-client" type="text" class="num" value={client} onInput={(e) => setClient(inputValue(e))} placeholder="0x…" autocomplete="off" spellcheck={false} />
         </Field>
         <Field

@@ -29,6 +29,12 @@ contract DeployXLayer is Script {
         bool skipPin = vm.envOr("SKIP_NETLIST_PIN", false);
         address demoClient = vm.envOr("DEMO_CLIENT", address(0));
         uint256 demoLimit = vm.envOr("DEMO_CLIENT_LIMIT", uint256(25_000e6));
+        require(block.chainid == 196, "DeployXLayer is for X Layer mainnet (chain 196)");
+        // Half a circuit config would quietly deploy the stand-in, and one dust deposit then puts the live circuit
+        // seven days away. Set both, or neither for a deliberate stand-in deploy.
+        require(
+            (circuitsAddr == address(0)) == (circuitId == 0), "Set TAPEOUT_CIRCUITS and CREDIT_POLICY_CIRCUIT_ID together"
+        );
 
         vm.startBroadcast(key);
 

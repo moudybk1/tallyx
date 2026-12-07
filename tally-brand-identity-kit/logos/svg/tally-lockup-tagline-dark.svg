@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" fill="none">
+  <title>TALLY — Primary Logo Lockup with Tagline (dark)</title>
+  <g transform="translate(8, 0)">
+    <polygon points="102,84 160,84 120,204 62,204" fill="#F8FAFC"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+  <g transform="translate(248, 72) scale(0.96)">
+    <path d="M0 0 H56 V13 H35 V64 H21 V13 H0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M93 0 H107 L132 64 H117 L111 48 H89 L83 64 H68 L93 0 Z M93 36 H107 L100 16 L93 36 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M148 0 H162 V51 H198 V64 H148 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M214 0 H228 V51 H264 V64 H214 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M276 0 H292 L308 27 L324 0 H340 L315 40 V64 H301 V40 L276 0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+  </g>
+  <text x="249" y="164" fill="#94A3B8" font-family="'SFMono-Regular', 'IBM Plex Mono', ui-monospace, Menlo, monospace" font-weight="600" font-size="16" letter-spacing="0.18em">THE POLICY IS THE CHIP</text>
+</svg>

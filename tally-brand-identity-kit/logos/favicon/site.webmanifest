@@ -1,0 +1,20 @@
+{
+  "name": "TALLY \u2014 Deterministic Invoice Factoring",
+  "short_name": "TALLY",
+  "description": "The Policy is the Chip. Non-custodial invoice factoring on X Layer governed by a TapeOut hardware circuit.",
+  "theme_color": "#0F172A",
+  "background_color": "#F8FAFC",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "/apple-touch-icon-180x180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

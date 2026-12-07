@@ -45,7 +45,9 @@ contract TapeOutCreditPolicy is Script {
         uint256 proto = trans.protocolFee();
         uint256 fee = circuits.TAPEOUT_FEE();
         uint256 have = trans.balanceOf(me, nandId);
-        uint256 expectedId = circuits.nextId();
+        // Despite its name, nextId() is the id of the newest circuit (on TapeFun, circuit nextId() exists and the
+        // one after does not), so this tape-out gets nextId() + 1. test/TapeOutFork.t.sol checks it on a fork.
+        uint256 newest = circuits.nextId();
 
         console2.log("Transistors contract:", address(trans));
         console2.log("NAND token id:", nandId);
@@ -53,7 +55,10 @@ contract TapeOutCreditPolicy is Script {
         console2.log("mintPrice (wei):", price);
         console2.log("protocolFee (raw):", proto);
         console2.log("TAPEOUT_FEE (wei):", fee);
-        console2.log("Expected circuit id:", expectedId);
+        console2.log("Circuit id this tape-out should get:", newest + 1);
+        // NAND transistors are ERC-1155: minting to an address with code (a contract, or an EIP-7702 delegation)
+        // calls its receive hook, which usually reverts.
+        require(me.code.length == 0, "Deployer has code (an EIP-7702 delegation?): use a plain key");
         // Newer processors charge the protocol fee in BEM (raw value around 1e6) and need a BEM approval.
         require(proto == 0 || proto > 1e9, "Processor wants BEM for minting: pick an older public processor");
 
@@ -67,9 +72,15 @@ contract TapeOutCreditPolicy is Script {
         );
         vm.stopBroadcast();
 
-        (uint32 nIn, uint32 nOut, uint32 nState, uint32 g) = circuits.circuitInfo(expectedId);
-        bool same = keccak256(circuits.netlist(expectedId)) == keccak256(CreditPolicyNetlist.NETLIST);
-        console2.log("Circuit id:", expectedId);
+        uint256 id = circuits.nextId();
+        (uint32 nIn, uint32 nOut, uint32 nState, uint32 g) = circuits.circuitInfo(id);
+        require(
+            nIn == CreditPolicyNetlist.N_IN && nOut == CreditPolicyNetlist.N_OUT,
+            "The newest circuit is not this one: read the id from the tapeout transaction on OKLink"
+        );
+        bool same = keccak256(circuits.netlist(id)) == keccak256(CreditPolicyNetlist.NETLIST);
+        // The logs come from forge's simulation: if another tape-out lands in between, the OKLink transaction is right.
+        console2.log("Circuit id:", id);
         console2.log("Shape nIn/nOut/nState/gates:", nIn, nOut);
         console2.log("  ", nState, g);
         console2.log("Netlist byte-identical to repo:", same);

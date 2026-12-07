@@ -5,12 +5,19 @@ const REASONS: Record<string, string> = {
   TALLY_CIRCUIT_100_ALREADY_FUNDED: 'The circuit answered 100: this invoice has already been advanced once.',
   TALLY_CIRCUIT_101_INSUFFICIENT_LIQ: 'The circuit answered 101: the vault cannot cover this invoice under its 85% utilization cap.',
   TALLY_CIRCUIT_110_TENOR_EXCEEDS_60D: 'The circuit answered 110: the due date is more than 60 days away.',
-  TALLY_CIRCUIT_111_DISPUTED_OR_OVERDUE: 'The circuit answered 111: the invoice is disputed, written off or past due.',
+  TALLY_CIRCUIT_111_DISPUTED_OR_OVERDUE: 'The circuit answered 111: the invoice is disputed, cancelled, written off or past due.',
   TALLY_CIRCUIT_REJECTED: 'The circuit did not approve this advance.',
   TALLY_CLIENT_CREDIT_LIMIT: 'This advance would exceed the credit line the vault owner has set for this client.',
   TALLY_DOC_PROOF_MISMATCH: 'That document hash does not match the commitment registered on chain for this invoice.',
   TALLY_ONLY_CLIENT: 'Only the client wallet named on this invoice can do that. Switch to that wallet.',
-  TALLY_ONLY_SUPPLIER: 'Only the supplier wallet that registered this invoice can draw its advance.',
+  TALLY_ONLY_SUPPLIER: 'Only the supplier wallet that registered this invoice can do that. Switch to that wallet.',
+  TALLY_CANNOT_CANCEL_NOW: 'Only an invoice that was never advanced, and is waiting for the client or disputed, can be cancelled.',
+  TALLY_REASON_TOO_LONG: 'Keep the reason under 280 bytes.',
+  TALLY_STORAGE_REF_TOO_LONG: 'The document reference is too long for the vault.',
+  TALLY_DEPOSITS_PAUSED_OVERDUE: 'Deposits are paused while an overdue advance is marked down in the share price. They reopen once it is paid or written off.',
+  TALLY_NOT_ADVANCEABLE: 'This invoice cannot be advanced: it needs the client’s acceptance and must not be advanced already or past due.',
+  TALLY_PROPOSAL_EXPIRED: 'That policy change waited too long after its notice ended. Propose it again.',
+  TALLY_BAD_CIRCUIT_OUTPUT: 'The credit-policy circuit returned no answer. Try again; if it persists, the TapeOut processor may be down.',
   TALLY_NOT_OWNER: 'Only the vault owner can do that.',
   TALLY_NOT_FOUND: 'That invoice does not exist.',
   TALLY_SELF_INVOICE: 'The client wallet has to be different from your own.',
@@ -35,17 +42,25 @@ const REASONS: Record<string, string> = {
   FAUCET_CAP_EXCEEDED: 'The demo faucet gives at most 100,000 USDT per call.',
 };
 
+// viem nests the useful text several causes deep
+function causes(err: unknown): any[] {
+  const out: any[] = [];
+  for (let e: any = err, i = 0; e && i < 6; e = e.cause, i++) out.push(e);
+  return out;
+}
+
+/** True when the wallet refused to sign, so nothing was sent. */
+export const rejectedInWallet = (err: unknown) =>
+  causes(err).some((e) => e.code === 4001 || /user rejected|user denied|rejected the request/i.test(`${e.shortMessage} ${e.message}`));
+
 export function explain(err: unknown): string {
-  // viem nests the useful text several causes deep
-  const parts: string[] = [];
-  for (let e: any = err, i = 0; e && i < 6; e = e.cause, i++) {
-    parts.push(e.shortMessage, e.details, e.message, e.reason);
-    if (e.code === 4001) return 'Cancelled in the wallet. Nothing was sent.';
-  }
-  const text = parts.filter(Boolean).join(' | ');
+  if (rejectedInWallet(err)) return 'Cancelled in the wallet. Nothing was sent.';
+  const text = causes(err)
+    .flatMap((e) => [e.shortMessage, e.details, e.message, e.reason])
+    .filter(Boolean)
+    .join(' | ');
   const code = text.match(/TALLY_[A-Z0-9_]+|FAUCET_CAP_EXCEEDED/)?.[0];
   if (code) return REASONS[code] ?? code;
-  if (/user rejected|user denied|rejected the request/i.test(text)) return 'Cancelled in the wallet. Nothing was sent.';
   if (/does not match the target chain|chain mismatch/i.test(text)) return 'The wallet is on another network. Switch it to X Layer and try again.';
   if (/insufficient funds/i.test(text)) return 'This wallet does not hold enough OKB to pay the network fee.';
   if (/ERC20_BALANCE|exceeds balance/i.test(text)) return 'This wallet does not hold enough USDT.';

@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getAddress, type Address } from 'viem';
 import type { Actions, Shell } from '../App';
-import { Chevron, Field, HISTORY_BUCKETS, inputValue } from '../components';
+import { Chevron, Field, HISTORY_SHORT, inputValue } from '../components';
 import { fmtDate, fmtUsdt, isAddress40, parseUsdt, sameAddr } from '../lib/format';
-import { readClientProfile, type ClientProfile, type Snapshot } from '../lib/tally';
+import { historyBucket, readClientProfile, type ClientProfile, type Snapshot } from '../lib/tally';
 import { APP_CONFIG } from '../lib/config';
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+// localStorage holds about 5M characters, so the one-browser rehearsal takes a smaller document (base64 adds a third)
+const MAX_MB = APP_CONFIG.storageMode === 'local' ? 3 : 10;
+const MAX_FILE_BYTES = MAX_MB * 1024 * 1024;
 const MIN_FACE = 10_000_000n; // TallyProtocol: TALLY_MIN_FACE_VALUE_10_USDT
 
 export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapshot; onSubmit: Actions['register'] }) {
@@ -16,15 +18,15 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
   const [faceText, setFaceText] = useState('');
   const [daysText, setDaysText] = useState('30');
   const [tried, setTried] = useState(false);
-  const [profile, setProfile] = useState<ClientProfile | null>(null);
+  const [profile, setProfile] = useState<ClientProfile | 'failed' | null>(null);
 
   const clientOk = isAddress40(client);
   const face = parseUsdt(faceText);
   const days = /^\d+$/.test(daysText.trim()) ? Number(daysText) : NaN;
 
   const errors = {
-    file: !file ? 'Choose the invoice document.' : file.size > MAX_FILE_BYTES ? 'The document is larger than 10 MB.' : file.size === 0 ? 'That file is empty.' : '',
-    client: !clientOk ? 'Enter the client’s wallet address: 0x followed by 40 hex characters.' : sameAddr(client, account) ? 'The client has to be a different wallet from yours.' : '',
+    file: !file ? 'Choose the invoice document.' : file.size > MAX_FILE_BYTES ? `The document is larger than ${MAX_MB} MB.` : file.size === 0 ? 'That file is empty.' : '',
+    client: !clientOk ? 'Enter the client’s wallet address: 0x followed by 40 hex characters, copied exactly (its capital letters are a checksum).' : sameAddr(client, account) ? 'The client has to be a different wallet from yours.' : '',
     face: face === null ? 'Enter the amount in USDT, for example 400 or 1250.50.' : face < MIN_FACE ? 'The smallest invoice the vault registers is 10 USDT.' : '',
     days: !Number.isInteger(days) || days < 1 || days > 365 ? 'Enter a whole number of days between 1 and 365.' : '',
   };
@@ -38,7 +40,7 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
     let stale = false;
     readClientProfile(client.trim() as Address)
       .then((p) => !stale && setProfile(p))
-      .catch(() => {});
+      .catch(() => !stale && setProfile('failed'));
     return () => {
       stale = true;
     };
@@ -77,7 +79,7 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
               id="f-file"
               label="Invoice document"
               error={show(errors.file)}
-              hint="PDF or image, up to 10 MB. It is encrypted in this browser with a fresh AES-256 key before anything leaves your computer."
+              hint={`PDF or image, up to ${MAX_MB} MB. It is encrypted in this browser with a fresh AES-256 key before anything leaves your computer.`}
             >
               <input
                 id="f-file"
@@ -140,7 +142,7 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
             <dl class="rows">
               <dt>Due date</dt>
               <dd>{daysOk ? fmtDate(snap.now + BigInt(days) * 86_400n) : '—'}</dd>
-              <dt>Fee to liquidity providers ({tier2 ? '2.8%, 31 to 60 days' : '1.5%, 30 days or less'})</dt>
+              <dt>Fee to liquidity providers ({tier2 ? '2.8%, over 30 days' : '1.5%, 30 days or less'})</dt>
               <dd class="num">{pct(lpBps)}</dd>
               <dt>Protocol fee (0.5%)</dt>
               <dd class="num">{pct(50n)}</dd>
@@ -159,32 +161,35 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
 
           <div class="sec">
             <h3>What the circuit can advance</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>Client’s record</th>
-                  <th class="r">Advance</th>
-                  <th class="r">Reserve held</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[
-                  ['New client', 7_000n],
-                  ['1–2 paid on time', 8_000n],
-                  ['3 or more on time', 9_000n],
-                ].map(([label, bps]) => (
-                  <tr key={String(bps)}>
-                    <td>
-                      {label} <small>{Number(bps) / 100}%</small>
-                    </td>
-                    <td class="r num">{pct(bps as bigint)}</td>
-                    <td class="r num">{pct(10_000n - (bps as bigint) - lpBps - 50n)}</td>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="wrap">Client’s record</th>
+                    <th class="r wrap">Advance</th>
+                    <th class="r wrap">Back to you at payment</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {[
+                    ['New, or repaid under ½× this advance', 7_000n],
+                    ['Repaid ½–2× this advance on time', 8_000n],
+                    ['Repaid 2× or more on time', 9_000n],
+                  ].map(([label, bps]) => (
+                    <tr key={String(bps)}>
+                      <td class="wrap">
+                        {label} <small>{Number(bps) / 100}%</small>
+                      </td>
+                      <td class="r num">{pct(bps as bigint)}</td>
+                      <td class="r num">{pct(10_000n - (bps as bigint) - lpBps - 50n)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <p class="quiet" style={{ marginTop: '10px', fontSize: '13px' }}>
-              A late last payment or a large share of the vault lowers the tier by one. A client that has defaulted gets nothing.
+              The record is USDT the client repaid on time on advanced invoices, measured against this invoice’s 90% advance. A late last
+              payment or a large share of the vault lowers the tier by one each. A client that has defaulted gets nothing.
             </p>
           </div>
 
@@ -194,6 +199,8 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
               <p class="quiet">Enter the client wallet to see its credit line and payment record.</p>
             ) : !profile ? (
               <div class="skeleton" style={{ width: '60%' }} />
+            ) : profile === 'failed' ? (
+              <p class="quiet">The network did not answer, so this client’s credit line cannot be shown right now.</p>
             ) : profile.creditLimit === 0n ? (
               <div class="note tone-wait">
                 This wallet has no credit line. You can register the invoice and be paid through it, but the vault will not advance against this client until the
@@ -207,9 +214,13 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
                 </dd>
                 <dt>Record</dt>
                 <dd>
-                  {HISTORY_BUCKETS[profile.bucket]}
-                  {profile.late > 0 && `, ${profile.late} late`}
-                  {profile.defaults > 0 && `, ${profile.defaults} default${profile.defaults === 1 ? '' : 's'}`}
+                  <span class="num">{fmtUsdt(profile.onTimeVolume)} USDT</span>
+                  <small>
+                    repaid on time
+                    {amount !== null && `, ${HISTORY_SHORT[historyBucket(profile.onTimeVolume, (amount * 9_000n) / 10_000n)]} this advance`}
+                    {profile.late > 0 && `, ${profile.late} late`}
+                    {profile.defaults > 0 && `, ${profile.defaults} default${profile.defaults === 1 ? '' : 's'}`}
+                  </small>
                 </dd>
               </dl>
             )}

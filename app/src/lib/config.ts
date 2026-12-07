@@ -6,18 +6,24 @@ const chainId = Number(env.VITE_XLAYER_CHAIN_ID || 196);
 /** False on a local rehearsal chain (anvil); explorer links are hidden there. */
 export const IS_XLAYER = chainId === 196;
 
-// docs/09: rpc.xlayer.tech is the public endpoint, xlayerrpc.okx.com the fallback.
-export const RPC_URLS: string[] = env.VITE_XLAYER_RPC_URL
-  ? [env.VITE_XLAYER_RPC_URL]
-  : ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com'];
+// docs/09: rpc.xlayer.tech is the public endpoint, xlayerrpc.okx.com the old fallback (it refused connections on
+// 7 Dec 2026; the fallback transport skips it). A local chain gets none of them: anvil must not fall back to mainnet.
+const PUBLIC_RPC_URLS = IS_XLAYER || !env.VITE_XLAYER_RPC_URL ? ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com'] : [];
 
-const explorer = (env.VITE_OKLINK_EXPLORER || 'https://www.oklink.com/xlayer').replace(/\/$/, '');
+/** Reads try VITE_XLAYER_RPC_URL first, then the public endpoints, so one RPC going down does not stop the page. */
+export const RPC_URLS: string[] = [env.VITE_XLAYER_RPC_URL, ...PUBLIC_RPC_URLS].filter(Boolean);
+
+/** What a wallet is told when it adds X Layer: the public endpoints only. The custom URL may carry an API key, and a
+ *  wallet would then send all of its X Layer traffic, for every site, through it. */
+export const WALLET_RPC_URLS: string[] = PUBLIC_RPC_URLS.length ? PUBLIC_RPC_URLS : RPC_URLS;
+
+const explorer = (env.VITE_OKLINK_EXPLORER || 'https://www.oklink.com/x-layer/evm').replace(/\/$/, '');
 
 export const chain = defineChain({
   id: chainId,
   name: IS_XLAYER ? 'X Layer' : `Local chain ${chainId}`,
   nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
-  rpcUrls: { default: { http: RPC_URLS } },
+  rpcUrls: { default: { http: WALLET_RPC_URLS } },
   blockExplorers: { default: { name: 'OKLink', url: explorer } },
 });
 

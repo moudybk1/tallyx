@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { formatUnits } from 'viem';
 import type { Actions, Shell } from '../App';
 import { Field, inputValue } from '../components';
-import { daysLate, fmtPct, fmtSharePrice, fmtUsdt, parseUsdt } from '../lib/format';
+import { daysLate, fmtPct, fmtSharePrice, fmtUsdt, parseUsdt, plural } from '../lib/format';
 import { ST, type Snapshot } from '../lib/tally';
 
 export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; actions: Actions }) {
@@ -14,7 +14,10 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
   const [tried, setTried] = useState<'deposit' | 'withdraw' | null>(null);
 
   const deposit = parseUsdt(depositText);
+  // TallyProtocol refuses deposits while flagged overdue principal is out of the share price (no buying in cheap)
+  const paused = m.overdue > 0n;
   const depositError =
+    paused ? 'Deposits are paused while an overdue advance is marked down. They reopen once it is paid or written off.' :
     deposit === null || deposit === 0n ? 'Enter an amount in USDT.' : w && deposit > w.usdt ? `Your wallet holds ${fmtUsdt(w.usdt)} USDT.` : '';
 
   const withdraw = parseUsdt(withdrawText);
@@ -76,7 +79,7 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
                     if (!depositError && deposit) actions.deposit(deposit).then((ok) => ok && (setDepositText(''), setTried(null)));
                   }}
                 >
-                  <Field id="v-deposit" label="Deposit" error={tried === 'deposit' ? depositError : ''} hint="You approve the exact amount, then deposit. Shares are minted at the current share price.">
+                  <Field id="v-deposit" label="Deposit" error={tried === 'deposit' ? depositError : ''} hint={paused ? 'Paused while an overdue advance is marked down in the share price.' : 'You approve the exact amount, then deposit. Shares are minted at the current share price.'}>
                     <div class="with-unit">
                       <input id="v-deposit" type="text" inputMode="decimal" class="num" value={depositText} onInput={(e) => setDepositText(inputValue(e))} placeholder="0.00" />
                       <button type="button" onClick={() => setDepositText(formatUnits(w.usdt, 6))}>
@@ -86,7 +89,7 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
                     </div>
                   </Field>
                   <div class="actions">
-                    <button class="btn primary" type="submit" disabled={!!busy}>
+                    <button class="btn primary" type="submit" disabled={!!busy || paused}>
                       Deposit
                     </button>
                   </div>
@@ -144,10 +147,10 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
                     </thead>
                     <tbody>
                       {overdue.map((i) => (
-                        <tr key={String(i.id)} class="link" tabIndex={0} onClick={() => shell.open(Number(i.id))} onKeyDown={(e) => e.key === 'Enter' && shell.open(Number(i.id))}>
+                        <tr key={String(i.id)} class="link" tabIndex={0} onClick={() => shell.open(Number(i.id))} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), shell.open(Number(i.id)))}>
                           <td class="num">#{String(i.id)}</td>
                           <td class="r num">{fmtUsdt(i.advanceAmount)}</td>
-                          <td>{daysLate(i.dueDate, snap.now)} days</td>
+                          <td>{plural(daysLate(i.dueDate, snap.now), 'day')}</td>
                           <td>{i.overdueMarked ? 'Marked down' : 'Not flagged yet'}</td>
                         </tr>
                       ))}

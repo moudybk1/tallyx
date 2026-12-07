@@ -14,16 +14,18 @@ export const VERDICTS = [
   { code: '100', name: 'Already advanced' },
   { code: '101', name: 'Not enough vault liquidity' },
   { code: '110', name: 'Due date more than 60 days away' },
-  { code: '111', name: 'Disputed, written off or past due' },
+  { code: '111', name: 'Disputed, cancelled, written off or past due' },
 ];
 export const TIER_PCT = [0, 70, 80, 90];
-export const HISTORY_BUCKETS = ['No on-time payments', '1–2 on time', '3–9 on time', '10 or more on time'];
-const HISTORY_SHORT = ['none', '1–2', '3–9', '10 or more'];
+// The circuit's H bits: advance principal the client repaid on time, against this invoice's 90% advance (contract:
+// historyBucket). Measured by volume, not count, so a run of tiny invoices cannot buy a tier.
+export const HISTORY_BUCKETS = ['Repaid on time: under ½× this advance', 'Repaid on time: ½–2× this advance', 'Repaid on time: 2–10× this advance', 'Repaid on time: 10× this advance or more'];
+export const HISTORY_SHORT = ['under ½×', '½–2×', '2–10×', '10× or more'];
 
 /** The circuit's 11 inputs, bit 0 first. `good` is the value that favours an advance. */
 export const BITS = [
   { key: 'E', label: 'Invoice exists', good: 1 },
-  { key: 'D', label: 'Not disputed, written off or past due', good: 1 },
+  { key: 'D', label: 'Not disputed, cancelled, written off or past due', good: 1 },
   { key: 'F', label: 'Not advanced yet', good: 1 },
   { key: 'A', label: 'Client accepted with document proof', good: 1 },
   { key: 'T', label: 'Due within 60 days', good: 1 },
@@ -152,6 +154,8 @@ export function invoiceState(inv: Invoice, now: bigint): { label: string; tone: 
       return { label: 'Disputed', tone: 'deny' };
     case ST.DEFAULTED:
       return { label: 'Written off', tone: 'deny' };
+    case ST.CANCELLED:
+      return { label: 'Cancelled', tone: 'done' };
     default:
       return { label: 'Unknown', tone: 'done' };
   }
@@ -171,16 +175,67 @@ export function Field(p: { label: string; hint?: ComponentChildren; error?: stri
     <div class="field">
       <label for={p.id}>{p.label}</label>
       {p.children}
-      {p.error ? <span class="err">{p.error}</span> : p.hint ? <span class="hint">{p.hint}</span> : null}
+      {p.error ? <span class="err" role="alert">{p.error}</span> : p.hint ? <span class="hint">{p.hint}</span> : null}
     </div>
   );
 }
 
-/** Five-stroke tally: four notches and the strike through them. */
-export function TallyMark({ size = 22 }: { size?: number }) {
+/** The Dual-Fold T (tally-brand-identity-kit/logos) on its 240-unit grid. The stem (null) takes the ground's ink:
+ *  slate #0F172A on light, #F8FAFC on dark, which is exactly the kit's light and dark variants. */
+export const FOLD_T: [number[][], string | null][] = [
+  [[[102, 84], [160, 84], [120, 204], [62, 204]], null],
+  [[[58, 36], [176, 36], [102, 84], [42, 84]], '#2563EB'],
+  [[[176, 36], [160, 84], [102, 84]], '#1D4ED8'],
+  [[[160, 84], [206, 66], [192, 108], [144, 132]], '#38BDF8'],
+  [[[176, 36], [206, 66], [160, 84]], '#7DD3FC'],
+];
+const foldT = () => FOLD_T.map(([p, fill], i) => <polygon key={i} points={p.join(' ')} fill={fill ?? 'currentColor'} />);
+
+/** The standalone mark. The brand's minimum is 24px. */
+export function TallyMark({ size = 24 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true">
-      <path d="M5 4v16M9.7 4v16M14.3 4v16M19 4v16M2 16.5L22 7.5" />
+    <svg width={size} height={size} viewBox="38 34 172 172" aria-hidden="true">
+      {foldT()}
+    </svg>
+  );
+}
+
+/** The horizontal lockup (tally-lockup-horizontal-*.svg) cut to its outline: the mark and the TALLY wordmark. */
+export function TallyLogo({ height = 38 }: { height?: number }) {
+  return (
+    <svg height={height} width={Math.round((height * 538) / 168)} viewBox="50 36 538 168" aria-hidden="true">
+      <g transform="translate(8 0)">{foldT()}</g>
+      <path
+        transform="translate(248 88)"
+        fill="currentColor"
+        fill-rule="evenodd"
+        d="M0 0H56V13H35V64H21V13H0ZM93 0H107L132 64H117L111 48H89L83 64H68ZM93 36H107L100 16ZM148 0H162V51H198V64H148ZM214 0H228V51H264V64H214ZM276 0H292L308 27L324 0H340L315 40V64H301V40Z"
+      />
+    </svg>
+  );
+}
+
+// The sidebar's pages, drawn like the tally mark: 1.5 strokes, square ends, on a 20-unit grid.
+const PAGE_ICONS = {
+  ledger: 'M7 2.75h8.25v11M4.75 5.25H13v12H4.75ZM7 9.5h3.75M7 12.5h3.75', // a stack of invoices
+  new: 'M10 17.25H4.75V2.75h6.75l3.75 3.5V10M11.5 2.75v3.5h3.75M15 12.25v5.5M12.25 15h5.5', // a sheet and a plus
+  vault: 'M3.25 4.25h13.5v11.5H3.25ZM5.5 15.75v1.5M14.5 15.75v1.5M10 5.75v1M10 13.25v1M5.75 10h1M13.25 10h1', // a safe
+  policy: 'M6 6h8v8H6ZM8.5 3v3M11.5 3v3M8.5 14v3M11.5 14v3M3 8.5h3M3 11.5h3M14 8.5h3M14 11.5h3', // the circuit's chip
+};
+
+export function PageIcon({ page }: { page: keyof typeof PAGE_ICONS }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="square" aria-hidden="true">
+      <path d={PAGE_ICONS[page]} />
+      {page === 'vault' && <circle cx="10" cy="10" r="2.5" />}
+    </svg>
+  );
+}
+
+export function Arrow() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square" aria-hidden="true">
+      <path d="M2.5 8h10M8.5 4l4 4-4 4" />
     </svg>
   );
 }

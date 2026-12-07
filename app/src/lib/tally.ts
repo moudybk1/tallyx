@@ -12,7 +12,7 @@ export type Invoice = ReadContractReturnType<typeof TALLY_ABI, 'getInvoicesRange
 export type Metrics = ReadContractReturnType<typeof TALLY_ABI, 'getVaultMetrics'>;
 
 /** TallyProtocol.InvoiceStatus */
-export const ST = { NONE: 0, CREATED: 1, ACCEPTED: 2, FUNDED: 3, SETTLED: 4, DISPUTED: 5, DEFAULTED: 6 } as const;
+export const ST = { NONE: 0, CREATED: 1, ACCEPTED: 2, FUNDED: 3, SETTLED: 4, DISPUTED: 5, DEFAULTED: 6, CANCELLED: 7 } as const;
 
 export type Snapshot = {
   now: bigint; // timestamp of the latest block: all due-date arithmetic uses chain time, not the PC clock
@@ -24,7 +24,8 @@ export type Snapshot = {
 const PAGE = 50n;
 const MAX_INVOICES = 500n;
 
-export async function readSnapshot(account: Address | null): Promise<Snapshot> {
+/** `wanted`: an invoice the page is showing, read on its own if it is older than the newest 500. */
+export async function readSnapshot(account: Address | null, wanted: number | null = null): Promise<Snapshot> {
   const now = (await publicClient.getBlock()).timestamp;
   const metrics = await publicClient.readContract({ ...tally, functionName: 'getVaultMetrics' });
 
@@ -34,6 +35,9 @@ export async function readSnapshot(account: Address | null): Promise<Snapshot> {
   const invoices: Invoice[] = [];
   for (let start = count > MAX_INVOICES ? count - MAX_INVOICES + 1n : 1n; start <= count; start += PAGE) {
     invoices.push(...(await publicClient.readContract({ ...tally, functionName: 'getInvoicesRange', args: [start, PAGE] })));
+  }
+  if (wanted && BigInt(wanted) <= count && !invoices.some((i) => Number(i.id) === wanted)) {
+    invoices.unshift(await publicClient.readContract({ ...tally, functionName: 'getInvoice', args: [BigInt(wanted)] }));
   }
 
   let wallet: Snapshot['wallet'] = null;
@@ -54,7 +58,8 @@ export type ClientProfile = {
   late: number;
   defaults: number;
   lastWasLate: boolean;
-  bucket: number;
+  /** Advance principal the client has repaid on time: what the circuit's history bucket measures. */
+  onTimeVolume: bigint;
 };
 
 export async function readClientProfile(client: Address): Promise<ClientProfile> {
@@ -66,7 +71,7 @@ export async function readClientProfile(client: Address): Promise<ClientProfile>
     late: p[3],
     defaults: p[4],
     lastWasLate: p[5],
-    bucket: Number(p[6]),
+    onTimeVolume: p[6],
   };
 }
 
@@ -77,6 +82,8 @@ export type Detail = {
   bits: number;
   advanceIfApproved: bigint;
   profile: ClientProfile;
+  /** Only for a disputed invoice: the client's words, public on chain. */
+  disputeReason: string | null;
   /** Only for an advanced invoice: what paying it right now would distribute. */
   settlement: { daysLate: bigint; lpYield: bigint; latePenalty: bigint; protocolFee: bigint; supplierPayout: bigint } | null;
 };
@@ -84,12 +91,14 @@ export type Detail = {
 export async function readDetail(inv: Invoice): Promise<Detail> {
   const e = await publicClient.readContract({ ...tally, functionName: 'evaluateInvoiceDetailed', args: [inv.id] });
   const profile = await readClientProfile(inv.client);
+  const disputeReason =
+    inv.status === ST.DISPUTED ? await publicClient.readContract({ ...tally, functionName: 'disputeReason', args: [inv.id] }) : null;
   let settlement: Detail['settlement'] = null;
   if (inv.status === ST.FUNDED) {
     const s = await publicClient.readContract({ ...tally, functionName: 'previewSettlement', args: [inv.id] });
     settlement = { daysLate: s[0], lpYield: s[1], latePenalty: s[2], protocolFee: s[3], supplierPayout: s[4] };
   }
-  return { id: inv.id, verdict: e[0], tier: e[1], bits: Number(e[2]), advanceIfApproved: e[3], profile, settlement };
+  return { id: inv.id, verdict: e[0], tier: e[1], bits: Number(e[2]), advanceIfApproved: e[3], profile, disputeReason, settlement };
 }
 
 export type Policy = {
@@ -104,10 +113,22 @@ export type Policy = {
   pendingAdapter: Address;
   pendingEta: bigint;
   hasLpDeposits: boolean;
+  /** The token the vault takes: the page warns when its build points at another. */
+  usdt: Address;
 };
+
+/** TallyProtocol.historyBucket: the on-time record against an invoice's 90% ceiling (0: under 1/2x, 1: up to 2x,
+ *  2: up to 10x, 3: 10x or more). */
+export function historyBucket(onTimeVolume: bigint, ceiling: bigint): number {
+  if (onTimeVolume * 2n < ceiling) return 0;
+  if (onTimeVolume < 2n * ceiling) return 1;
+  if (onTimeVolume < 10n * ceiling) return 2;
+  return 3;
+}
 
 export async function readPolicy(): Promise<Policy> {
   const owner = await publicClient.readContract({ ...tally, functionName: 'owner' });
+  const usdtToken = await publicClient.readContract({ ...tally, functionName: 'usdt' });
   const adapter = await publicClient.readContract({ ...tally, functionName: 'circuitAdapter' });
   const frozen = await publicClient.readContract({ ...tally, functionName: 'circuitFrozen' });
   const pendingAdapter = await publicClient.readContract({ ...tally, functionName: 'pendingAdapter' });
@@ -118,7 +139,7 @@ export async function readPolicy(): Promise<Policy> {
   const processor = await publicClient.readContract({ ...a, functionName: 'processorAddress' });
   const circuitId = await publicClient.readContract({ ...a, functionName: 'circuitId' });
   const netlistMatches = live ? await publicClient.readContract({ ...a, functionName: 'verifyPinnedNetlist' }) : null;
-  return { owner, adapter, live, processor, circuitId, netlistMatches, frozen, pendingAdapter, pendingEta, hasLpDeposits: totalShares > 0n };
+  return { owner, adapter, live, processor, circuitId, netlistMatches, frozen, pendingAdapter, pendingEta, hasLpDeposits: totalShares > 0n, usdt: usdtToken };
 }
 
 /** Runs an arbitrary 11-bit input through the same adapter the vault uses (a free eth_call). */

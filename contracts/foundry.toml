@@ -5,7 +5,9 @@ libs = ["lib"]
 solc_version = "0.8.24"
 optimizer = true
 optimizer_runs = 200
-evm_version = "paris"
+# The live TapeOut contracts use PUSH0, which "paris" cannot run, so scripts and fork tests calling them would revert
+# (NotActivated). X Layer mainnet runs Shanghai and Cancun opcodes (checked with eth_call).
+evm_version = "shanghai"
 
 [rpc_endpoints]
 xlayer = "${XLAYER_RPC_URL}"

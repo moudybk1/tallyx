@@ -9,7 +9,7 @@ import {
   type Address,
   type TransactionReceipt,
 } from 'viem';
-import { APP_CONFIG, chain, RPC_URLS } from './config';
+import { APP_CONFIG, chain, RPC_URLS, WALLET_RPC_URLS } from './config';
 import { ERC20_ABI } from './abi';
 
 declare global {
@@ -47,13 +47,16 @@ async function ensureChain(provider: any): Promise<void> {
           chainId: want,
           chainName: chain.name,
           nativeCurrency: chain.nativeCurrency,
-          rpcUrls: RPC_URLS,
+          rpcUrls: WALLET_RPC_URLS,
           blockExplorerUrls: [chain.blockExplorers.default.url],
         },
       ],
     });
   }
 }
+
+/** Opens this page, link key included, in the OKX app's own browser: a phone's browser has no wallet. */
+export const okxAppLink = (page = window.location.href) => `okx://wallet/dapp/url?dappUrl=${encodeURIComponent(page)}`;
 
 /** Asks the wallet for an account and moves it to the right network. */
 export async function connectWallet(): Promise<Address> {
@@ -91,7 +94,10 @@ export async function sendTx(account: Address, call: Call, stage: Stage, beforeS
   const wallet = createWalletClient({ chain, transport: custom(provider) });
   const hash = await wallet.writeContract(request as any);
   stage('Waiting for the network to confirm');
-  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  const receipt = await publicClient.waitForTransactionReceipt({ hash }).catch(() => {
+    // it was sent: say so with its hash, or the user may send it again (a second registration fails as a duplicate)
+    throw new Error(`Sent as ${hash}, but this page has not seen it confirmed. Look it up on the explorer before trying again.`);
+  });
   if (receipt.status !== 'success') throw new Error('The transaction was included but reverted.');
   // A load-balanced public RPC can answer the next read from a node a block behind the receipt, and the page would
   // show the state from before the transaction (a new invoice "not on this vault"). Wait until the RPC has the block.
@@ -112,12 +118,18 @@ export async function ensureAllowance(owner: Address, amount: bigint, stage: Sta
       functionName: 'allowance',
       args: [owner, APP_CONFIG.tallyProtocol],
     });
-  if ((await allowance()) >= amount) return;
-  await sendTx(
-    owner,
-    { address: APP_CONFIG.usdtToken, abi: ERC20_ABI, functionName: 'approve', args: [APP_CONFIG.tallyProtocol, amount] },
-    (label) => stage(`USDT approval: ${label.toLowerCase()}`),
-  );
+  const current = await allowance();
+  if (current >= amount) return;
+  const approve = (value: bigint) =>
+    sendTx(
+      owner,
+      { address: APP_CONFIG.usdtToken, abi: ERC20_ABI, functionName: 'approve', args: [APP_CONFIG.tallyProtocol, value] },
+      (label) => stage(`USDT approval: ${label.toLowerCase()}`),
+    );
+  // USDT-style tokens refuse to move an allowance from one non-zero value to another. Approvals here are exact and
+  // spent at once, so a leftover only exists after a failed transaction.
+  if (current > 0n) await approve(0n);
+  await approve(amount);
   // A load-balanced public RPC can serve the next read from a node one block behind the receipt.
   for (let i = 0; i < 8 && (await allowance()) < amount; i++) await sleep(750);
 }

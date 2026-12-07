@@ -1,4 +1,4 @@
-import { parseUnits } from 'viem';
+import { isAddress, parseUnits } from 'viem';
 
 /** 6-decimal USDT amount as "1,234.56" (rounded half up), using integer math only. */
 export function fmtUsdt(atomic: bigint): string {
@@ -18,13 +18,14 @@ export const fmtSharePrice = (e6: bigint) => (Number(e6) / 1e6).toFixed(6);
 export const fmtPct = (bps: bigint | number) => `${(Number(bps) / 100).toFixed(2)}%`;
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export const sameAddr = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-export const isAddress40 = (s: string) => /^0x[a-fA-F0-9]{40}$/.test(s.trim());
+/** 0x and 40 hex characters; a mixed-case address must also match its checksum, so a typo in a pasted one is caught. */
+export const isAddress40 = (s: string) => isAddress(s.trim());
 
 export function fmtDate(ts: bigint | number): string {
   return new Date(Number(ts) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 /** Whole days late, counted the way TallyProtocol.previewSettlement does (any started day counts). */
 export const daysLate = (due: bigint, now: bigint) => (now > due ? Math.ceil(Number(now - due) / 86_400) : 0);

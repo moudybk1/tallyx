@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TALLY — Brand Identity Specimen (Silicon Cobalt)</title>
+  <link rel="stylesheet" href="../tokens/tally-tokens.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--surface-canvas);
+      color: var(--ink-primary);
+      font-family: var(--font-ui);
+      line-height: 1.5;
+      padding: 40px 24px;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 24px; border-bottom: 1px solid var(--rule-hairline); margin-bottom: 32px;
+    }
+    .meta {
+      font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted);
+      letter-spacing: 0.08em; text-transform: uppercase;
+    }
+    h2 {
+      font-size: 13px; font-family: var(--font-mono); text-transform: uppercase;
+      letter-spacing: 0.12em; color: var(--ink-muted); margin-bottom: 14px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 36px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 36px; }
+    .card {
+      background: var(--surface-panel); border: 1px solid var(--rule-hairline);
+      border-radius: var(--radius-sharp); padding: 28px;
+    }
+    .card-dark {
+      background: var(--tally-slate); border: 1px solid var(--tally-slate);
+      border-radius: var(--radius-sharp); padding: 28px; color: #F8FAFC;
+    }
+    .logo-stage { display: flex; align-items: center; justify-content: center; min-height: 150px; }
+    .logo-stage svg { max-width: 100%; height: 110px; width: auto; }
+    .caption {
+      margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule-hairline);
+      font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted);
+    }
+    .card-dark .caption { border-top-color: #1E293B; color: #94A3B8; }
+    .swatch { height: 92px; border-radius: var(--radius-sharp); margin-bottom: 14px; }
+    .swatch-title { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+    .swatch-hex { font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); }
+    .badge {
+      display: inline-block; padding: 4px 10px; border-radius: var(--radius-sharp);
+      font-family: var(--font-mono); font-size: 12px; font-weight: 600; margin-right: 8px;
+    }
+    .b-approve { background: var(--verdict-approve-bg); color: var(--verdict-approve-fg); border: 1px solid var(--verdict-approve-border); }
+    .b-wait { background: var(--verdict-wait-bg); color: var(--verdict-wait-fg); border: 1px solid var(--verdict-wait-border); }
+    .b-reject { background: var(--verdict-reject-bg); color: var(--verdict-reject-fg); border: 1px solid var(--verdict-reject-border); }
+    @media (max-width: 768px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div style="height:44px;display:flex;align-items:center;">
+        <div style="width:180px;"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" fill="none">
+  <title>TALLY — Horizontal Logo Lockup (light)</title>
+  <g transform="translate(8, 0)">
+    <polygon points="102,84 160,84 120,204 62,204" fill="#0F172A"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+  <g transform="translate(248, 88) scale(1.0)">
+    <path d="M0 0 H56 V13 H35 V64 H21 V13 H0 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M93 0 H107 L132 64 H117 L111 48 H89 L83 64 H68 L93 0 Z M93 36 H107 L100 16 L93 36 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M148 0 H162 V51 H198 V64 H148 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M214 0 H228 V51 H264 V64 H214 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M276 0 H292 L308 27 L324 0 H340 L315 40 V64 H301 V40 L276 0 Z" fill="#0F172A" fill-rule="evenodd"/>
+  </g>
+</svg>
+</div>
+      </div>
+      <div class="meta">Brand Identity Specimen · Silicon Cobalt v1.0</div>
+    </header>
+
+    <h2>01 / Primary &amp; Dark-Mode Logo Lockups</h2>
+    <div class="grid-2">
+      <div class="card">
+        <div class="logo-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" fill="none">
+  <title>TALLY — Primary Logo Lockup with Tagline (light)</title>
+  <g transform="translate(8, 0)">
+    <polygon points="102,84 160,84 120,204 62,204" fill="#0F172A"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+  <g transform="translate(248, 72) scale(0.96)">
+    <path d="M0 0 H56 V13 H35 V64 H21 V13 H0 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M93 0 H107 L132 64 H117 L111 48 H89 L83 64 H68 L93 0 Z M93 36 H107 L100 16 L93 36 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M148 0 H162 V51 H198 V64 H148 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M214 0 H228 V51 H264 V64 H214 Z" fill="#0F172A" fill-rule="evenodd"/>
+    <path d="M276 0 H292 L308 27 L324 0 H340 L315 40 V64 H301 V40 L276 0 Z" fill="#0F172A" fill-rule="evenodd"/>
+  </g>
+  <text x="249" y="164" fill="#475569" font-family="'SFMono-Regular', 'IBM Plex Mono', ui-monospace, Menlo, monospace" font-weight="600" font-size="16" letter-spacing="0.18em">THE POLICY IS THE CHIP</text>
+</svg>
+</div>
+        <div class="caption">PRIMARY HORIZONTAL LOCKUP — LIGHT SURFACE (#F8FAFC / #FFFFFF)</div>
+      </div>
+      <div class="card-dark">
+        <div class="logo-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" width="640" height="240" fill="none">
+  <title>TALLY — Primary Logo Lockup with Tagline (dark)</title>
+  <g transform="translate(8, 0)">
+    <polygon points="102,84 160,84 120,204 62,204" fill="#F8FAFC"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+  <g transform="translate(248, 72) scale(0.96)">
+    <path d="M0 0 H56 V13 H35 V64 H21 V13 H0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M93 0 H107 L132 64 H117 L111 48 H89 L83 64 H68 L93 0 Z M93 36 H107 L100 16 L93 36 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M148 0 H162 V51 H198 V64 H148 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M214 0 H228 V51 H264 V64 H214 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M276 0 H292 L308 27 L324 0 H340 L315 40 V64 H301 V40 L276 0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+  </g>
+  <text x="249" y="164" fill="#94A3B8" font-family="'SFMono-Regular', 'IBM Plex Mono', ui-monospace, Menlo, monospace" font-weight="600" font-size="16" letter-spacing="0.18em">THE POLICY IS THE CHIP</text>
+</svg>
+</div>
+        <div class="caption">PRIMARY HORIZONTAL LOCKUP — DARK SURFACE (#0F172A)</div>
+      </div>
+    </div>
+
+    <h2>02 / Standalone Marks &amp; Monochrome Stamps</h2>
+    <div class="grid-3">
+      <div class="card">
+        <div class="logo-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none">
+  <title>TALLY — Dual-Fold T Brand Mark (light)</title>
+  <g>
+    <polygon points="102,84 160,84 120,204 62,204" fill="#0F172A"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+</svg>
+</div>
+        <div class="caption">DUAL-FOLD T — STANDARD LIGHT</div>
+      </div>
+      <div class="card-dark">
+        <div class="logo-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none">
+  <title>TALLY — Dual-Fold T Brand Mark (dark)</title>
+  <g>
+    <polygon points="102,84 160,84 120,204 62,204" fill="#F8FAFC"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+</svg>
+</div>
+        <div class="caption">DUAL-FOLD T — STANDARD DARK</div>
+      </div>
+      <div class="card">
+        <div class="logo-stage"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" fill="none">
+  <title>TALLY — Dual-Fold T Brand Mark (mono-slate)</title>
+  <g>
+    <polygon points="58,36 176,36 206,66 192,108 144,132 120,204 62,204 102,84 42,84" fill="#0F172A"/>
+  </g>
+</svg>
+</div>
+        <div class="caption">MONOCHROME STAMP — SINGLE INK</div>
+      </div>
+    </div>
+
+    <h2>03 / Three-Color System (60 / 30 / 10 Proportion)</h2>
+    <div class="grid-3">
+      <div class="card">
+        <div class="swatch" style="background:#0F172A;"></div>
+        <div class="swatch-title">Midnight Slate (60%)</div>
+        <div class="swatch-hex">#0F172A · RGB(15, 23, 42)</div>
+        <p style="font-size:13px;color:var(--ink-secondary);margin-top:8px;">Brand anchor, primary ink, dark-mode canvas, and ledger headers.</p>
+      </div>
+      <div class="card">
+        <div class="swatch" style="background:#2563EB;"></div>
+        <div class="swatch-title">Precision Cobalt (30%)</div>
+        <div class="swatch-hex">#2563EB · RGB(37, 99, 235)</div>
+        <p style="font-size:13px;color:var(--ink-secondary);margin-top:8px;">Primary clearing actions, active navigation, and crossbar plane.</p>
+      </div>
+      <div class="card">
+        <div class="swatch" style="background:#38BDF8;"></div>
+        <div class="swatch-title">Glacier Sky (10%)</div>
+        <div class="swatch-hex">#38BDF8 · RGB(56, 189, 248)</div>
+        <p style="font-size:13px;color:var(--ink-secondary);margin-top:8px;">Silicon fold highlight, focus ring, and active 11-bit vector signals.</p>
+      </div>
+    </div>
+
+    <h2>04 / Typography &amp; CreditPolicyGate Semantic Verdicts</h2>
+    <div class="grid-2">
+      <div class="card">
+        <div style="font-size:28px;font-weight:800;letter-spacing:-0.02em;margin-bottom:8px;">Institutional Clearing Speed</div>
+        <div class="tabular-data" style="font-size:20px;color:var(--tally-cobalt);margin-bottom:12px;">
+          400.00 USD₮0 → 360.00 USD₮0 (TIER 3 · 90%)
+        </div>
+        <div class="tabular-data" style="font-size:13px;color:var(--ink-muted);">
+          INPUT VECTOR [11-BIT]: 1 1 1 1 1 1 0 1 0 0 0 → CIRCUIT #014
+        </div>
+      </div>
+      <div class="card">
+        <div style="margin-bottom:14px;font-size:13px;color:var(--ink-secondary);">
+          Hardware circuit verdicts remain semantically isolated from brand cobalt:
+        </div>
+        <div style="margin-bottom:12px;">
+          <span class="badge b-approve">011 APPROVED · 90%</span>
+          <span class="badge b-wait">001 WAIT_ACCEPTANCE</span>
+        </div>
+        <div>
+          <span class="badge b-reject">010 REJECT_POLICY</span>
+          <span class="badge b-reject">100 ALREADY_FUNDED</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

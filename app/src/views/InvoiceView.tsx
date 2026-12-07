@@ -1,11 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { Hex } from 'viem';
 import type { Actions, Shell } from '../App';
 import { Addr, BitStrip, BitTable, Chevron, Field, inputValue, invoiceState, State, TIER_PCT, VerdictBand, verdictTone } from '../components';
 import { APP_CONFIG, chain, explorerUrl } from '../lib/config';
 import { buildDewebInvoiceUrl, decryptInvoiceBlob, docCommitmentOf } from '../lib/crypto';
-import { daysLate, fmtDate, fmtUsdt, relativeDue, sameAddr } from '../lib/format';
+import { daysLate, fmtDate, fmtUsdt, plural, relativeDue, sameAddr } from '../lib/format';
 import { deliverHandoff, loadEncryptedBlob, needsFile, recallKey, storageLabel, type Handoff } from '../lib/storage';
 import { ST, type Detail, type Invoice, type Policy, type Snapshot } from '../lib/tally';
 
@@ -28,6 +28,8 @@ type Props = {
 export function InvoiceView(p: Props) {
   const { shell, snap, invoice: inv, detail, actions } = p;
   const [proof, setProof] = useState<Proof | null>(null);
+  // the decrypted document stays in memory until its blob: URL is released
+  useEffect(() => () => proof && URL.revokeObjectURL(proof.url), [proof]);
 
   if (!inv) {
     return (
@@ -130,12 +132,10 @@ export function InvoiceView(p: Props) {
                   <div class="sec">
                     <div class="actions" style={{ marginTop: 0 }}>
                       <button class="btn primary" disabled={!!busy || !proof?.matches} onClick={() => proof && actions.accept(inv.id, proof.sha256)}>
-                        Accept invoice
-                      </button>
-                      <button class="btn danger" disabled={!!busy} onClick={() => actions.dispute(inv.id)}>
-                        Dispute
+                        Accept {fmtUsdt(inv.faceValue)} USDT, due {fmtDate(inv.dueDate)}
                       </button>
                       {!proof?.matches && <span class="quiet">Accepting unlocks once the document matches.</span>}
+                      <DisputeButton id={inv.id} busy={!!busy} actions={actions} />
                     </div>
                   </div>
                 )}
@@ -144,7 +144,7 @@ export function InvoiceView(p: Props) {
               <div class="sec">
                 <details>
                   <summary>Open the encrypted document</summary>
-                  <DocumentCheck inv={inv} initialKey={p.linkKey || recallKey(inv.docCommitment) || ''} proof={proof} onProof={setProof} />
+                  <DocumentCheck inv={inv} initialKey={p.linkKey || recallKey(inv.storageRef) || recallKey(inv.docCommitment) || ''} proof={proof} onProof={setProof} />
                 </details>
               </div>
             )}
@@ -155,7 +155,7 @@ export function InvoiceView(p: Props) {
           </aside>
 
           <div class="panel below">
-            {inv.status !== ST.DISPUTED && (
+            {inv.status !== ST.DISPUTED && inv.status !== ST.CANCELLED && (
               <div class="sec">
                 <h2>Where the money goes</h2>
                 <Money inv={inv} detail={detail} />
@@ -222,11 +222,7 @@ function NextStep(p: Props & { inv: Invoice; isSupplier: boolean; isClient: bool
       {label}
     </button>
   );
-  const disputeButton = (
-    <button class="btn danger" disabled={!!busy} onClick={() => actions.dispute(inv.id)}>
-      Dispute
-    </button>
-  );
+  const cancelButton = isSupplier && <CancelButton id={inv.id} busy={!!busy} actions={actions} />;
   const step = (title: string, body: ComponentChildren, buttons?: ComponentChildren) => (
     <>
       <h2>{title}</h2>
@@ -245,8 +241,20 @@ function NextStep(p: Props & { inv: Invoice; isSupplier: boolean; isClient: bool
 
   switch (inv.status) {
     case ST.CREATED:
-      if (pastDue) return step('Expired before the client accepted', 'The due date passed without an acceptance, so this invoice can no longer be accepted or advanced.');
-      if (isSupplier) return step('Waiting for the client to accept', 'Send the client the payment link and the encrypted file below. Once they accept with proof of the document, the circuit can price your advance.');
+      if (pastDue) {
+        return step(
+          'Expired before the client accepted',
+          `The due date passed without an acceptance, so this invoice can no longer be accepted or advanced.${isSupplier ? ' Cancel it to register the same document again.' : ''}`,
+          cancelButton,
+        );
+      }
+      if (isSupplier) {
+        return step(
+          'Waiting for the client to accept',
+          'Send the client the payment link and the encrypted file below. Once they accept with proof of the document, the circuit can price your advance. Until then you can cancel it, for example to fix the amount.',
+          cancelButton,
+        );
+      }
       if (isClient) {
         return step(
           'Review the document, then accept or dispute',
@@ -263,7 +271,7 @@ function NextStep(p: Props & { inv: Invoice; isSupplier: boolean; isClient: bool
           'You can pay now or at maturity. If the supplier draws an advance first, your payment repays the vault and the rest goes to the supplier.',
           <>
             {payButton()}
-            {disputeButton}
+            <DisputeButton id={inv.id} busy={!!busy} actions={actions} />
           </>,
         );
       }
@@ -305,7 +313,20 @@ function NextStep(p: Props & { inv: Invoice; isSupplier: boolean; isClient: bool
       );
 
     case ST.DISPUTED:
-      return step('Disputed by the client', 'A disputed invoice cannot be advanced or paid through the vault. The supplier and client settle it between themselves.');
+      return step(
+        'Disputed by the client',
+        <>
+          {detail?.disputeReason && <p class="prose">The client’s reason: “{detail.disputeReason}”</p>}
+          <p class="prose">
+            A disputed invoice cannot be advanced or paid through the vault. The supplier and client settle it between themselves
+            {isSupplier ? '; you can cancel it to register a corrected document.' : '.'}
+          </p>
+        </>,
+        cancelButton,
+      );
+
+    case ST.CANCELLED:
+      return step('Cancelled by the supplier', 'The supplier withdrew this invoice before the client accepted it. Nothing is owed through it, and its document can be registered again.');
 
     case ST.DEFAULTED:
       return step(
@@ -368,7 +389,7 @@ function SupplierDraw({ inv, detail, snap, shell, actions }: Props & { inv: Invo
     2:
       (bits >> 8) & 1
         ? 'The credit policy refuses this client because it has defaulted before.'
-        : `The credit policy starts this client at tier ${bucket === 0 ? 1 : bucket === 1 ? 2 : 3} and lowers it one tier because ${lowered.join(' and ')}. That leaves nothing to advance.`,
+        : `The credit policy starts this client at tier ${bucket === 0 ? 1 : bucket === 1 ? 2 : 3} and lowers it ${lowered.length === 2 ? 'two tiers' : 'one tier'} because ${lowered.join(' and ')}. That leaves nothing to advance.`,
     5: `The vault cannot cover a 90% advance on this invoice inside its 85% utilization cap. It holds ${fmtUsdt(snap.metrics.availLiq)} USDT liquid right now.`,
     6: 'The due date is more than 60 days away. The circuit approves once it is within 60 days.',
     7: 'The invoice is past its due date, so the circuit holds it.',
@@ -382,10 +403,60 @@ function SupplierDraw({ inv, detail, snap, shell, actions }: Props & { inv: Invo
   );
 }
 
+// ---------------------------------------------------------------------------------------------- two-step buttons
+// Both actions are final, so each asks once more in place (a native confirm() can be blocked in a sandboxed frame).
+const REASON_BYTES = 280; // TallyProtocol.MAX_REASON_BYTES
+
+function DisputeButton({ id, busy, actions }: { id: bigint; busy: boolean; actions: Actions }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const tooLong = new TextEncoder().encode(reason.trim()).length > REASON_BYTES;
+  if (!open) {
+    return (
+      <button class="btn danger" disabled={busy} onClick={() => setOpen(true)}>
+        Dispute
+      </button>
+    );
+  }
+  return (
+    <div style={{ flexBasis: '100%' }}>
+      <Field id={`reason-${id}`} label="Why are you disputing it?" hint="Optional. It is public on chain, so the supplier can read it." error={tooLong ? `Keep it under ${REASON_BYTES} bytes.` : ''}>
+        <input id={`reason-${id}`} type="text" autoFocus value={reason} onInput={(e) => setReason(inputValue(e))} placeholder="For example: wrong amount" />
+      </Field>
+      <div class="actions">
+        <button class="btn danger" disabled={busy || tooLong} onClick={() => actions.dispute(id, reason.trim())}>
+          Dispute invoice #{String(id)}
+        </button>
+        <button class="btn" onClick={() => setOpen(false)}>
+          Keep it
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function CancelButton({ id, busy, actions }: { id: bigint; busy: boolean; actions: Actions }) {
+  const [sure, setSure] = useState(false);
+  return sure ? (
+    <>
+      <button class="btn danger" disabled={busy} autoFocus onClick={() => actions.cancel(id)}>
+        Yes, cancel invoice #{String(id)}
+      </button>
+      <button class="btn" onClick={() => setSure(false)}>
+        Keep it
+      </button>
+    </>
+  ) : (
+    <button class="btn" disabled={busy} onClick={() => setSure(true)}>
+      Cancel invoice
+    </button>
+  );
+}
+
 // ---------------------------------------------------------------------------------------------- share (supplier)
 function ShareBox({ inv, handoff }: { inv: Invoice; handoff: Handoff | undefined }) {
   const [copied, setCopied] = useState(false);
-  const key = recallKey(inv.docCommitment);
+  const key = recallKey(inv.storageRef) ?? recallKey(inv.docCommitment);
   const link = key ? buildDewebInvoiceUrl(APP_CONFIG.dewebBaseUrl, inv.id, key) : '';
   const file = needsFile(inv.storageRef);
 
@@ -394,8 +465,8 @@ function ShareBox({ inv, handoff }: { inv: Invoice; handoff: Handoff | undefined
       await navigator.clipboard.writeText(link);
     } catch {
       const input = document.getElementById('share-link') as HTMLInputElement;
-      input.select();
-      document.execCommand('copy');
+      input.select(); // selected either way, so a blocked copy leaves the link ready for the user's own copy
+      if (!document.execCommand('copy')) return;
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2_000);
@@ -428,7 +499,7 @@ function ShareBox({ inv, handoff }: { inv: Invoice; handoff: Handoff | undefined
                     <span class="num">{handoff.fileName}</span> was saved to your downloads when you registered.
                   </>
                 ) : (
-                  'The .tally.json file saved to your downloads when you registered this invoice.'
+                  'The .tally.json file saved to your downloads when you registered this invoice. If you cannot find it (some in-app browsers do not save downloads), cancel this invoice and register the document again.'
                 )}{' '}
                 It is ciphertext: safe to send by email or chat.
               </span>
@@ -475,7 +546,8 @@ function DocumentCheck({ inv, initialKey, proof, onProof }: { inv: Invoice; init
       onProof({
         sha256: opened.computedSha256,
         url: opened.blobUrl,
-        name: blob.originalName || 'invoice',
+        // the app names the file from its checked type: a supplier cannot make "invoice.pdf.exe" look like a match
+        name: `invoice-${inv.id}.${({ 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' } as Record<string, string>)[blob.originalMime] ?? 'bin'}`,
         canOpenInline: opened.canOpenInline,
         matches: docCommitmentOf(opened.computedSha256).toLowerCase() === inv.docCommitment.toLowerCase(),
       });
@@ -532,7 +604,7 @@ function DocumentCheck({ inv, initialKey, proof, onProof }: { inv: Invoice; init
 // ---------------------------------------------------------------------------------------------- money
 function Money({ inv, detail }: { inv: Invoice; detail: Detail | null }) {
   const feePct = inv.pricingTier === 1 ? '1.5%' : '2.8%';
-  const tenor = inv.pricingTier === 1 ? '30 days or less' : '31 to 60 days';
+  const tenor = inv.pricingTier === 1 ? '30 days or less' : 'over 30 days';
   const line = (label: ComponentChildren, amount: bigint, cls = '') => (
     <>
       <dt class={cls}>{label}</dt>
@@ -571,7 +643,7 @@ function Money({ inv, detail }: { inv: Invoice; detail: Detail | null }) {
         {line(`Advance to the supplier (tier ${inv.advanceTier}, ${TIER_PCT[inv.advanceTier]}%)`, inv.advanceAmount)}
         {line(`Fee to liquidity providers (${feePct}, ${tenor})`, inv.lpYieldFee)}
         {line('Protocol fee (0.5%)', inv.protocolFee)}
-        {penalty > 0n && line(`Late penalty to liquidity providers (0.2% a day, ${String(s!.daysLate)} days)`, penalty)}
+        {penalty > 0n && line(`Late penalty to liquidity providers (0.2% a day, ${plural(Number(s!.daysLate), 'day')})`, penalty)}
         {inv.status === ST.FUNDED && line(penalty > 0n ? 'Reserve back to the supplier, if paid today' : 'Reserve back to the supplier at payment', reserve)}
         {line('Client pays', inv.faceValue, 'total')}
       </dl>
@@ -658,7 +730,10 @@ function CircuitRail({ inv, detail, policy, open, shell }: { inv: Invoice; detai
         ) : (
           <dl class="rows">
             <dt>Advanced invoices paid on time</dt>
-            <dd class="num">{detail.profile.onTime}</dd>
+            <dd class="num">
+              {detail.profile.onTime}
+              <small>{fmtUsdt(detail.profile.onTimeVolume)} USDT of advances repaid on time: what the circuit measures</small>
+            </dd>
             <dt>Paid late</dt>
             <dd class="num">{detail.profile.late}</dd>
             <dt>Defaults</dt>

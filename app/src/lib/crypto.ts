@@ -76,7 +76,7 @@ export async function encryptInvoiceFile(file: File): Promise<{
     cipher: 'AES-256-GCM',
     ivBase64: bytesToBase64(iv),
     originalMime: file.type || 'application/pdf',
-    originalName: file.name || 'invoice.pdf',
+    originalName: 'invoice', // the file's real name is not encrypted, so it is not kept: it can say too much
     originalBytes: rawBuf.byteLength,
     docCommitment,
     ciphertextBase64: bytesToBase64(new Uint8Array(cipherBuf)),

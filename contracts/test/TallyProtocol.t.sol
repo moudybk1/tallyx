@@ -7,6 +7,7 @@ import "../src/TapeOutCircuitAdapter.sol";
 import "../src/CreditPolicyNetlist.sol";
 import "../src/MockUSDT.sol";
 import "./mocks/MockTapeOut.sol";
+import "../script/FlagOverdue.s.sol";
 
 contract TallyProtocolTest is Test {
     MockUSDT internal usdt;
@@ -218,7 +219,11 @@ contract TallyProtocolTest is Test {
         tally.disputeInvoice(id, "supplier cannot");
 
         vm.prank(client);
+        vm.expectRevert("TALLY_REASON_TOO_LONG");
+        tally.disputeInvoice(id, string(new bytes(281)));
+        vm.prank(client);
         tally.disputeInvoice(id, "wrong amount");
+        assertEq(tally.disputeReason(id), "wrong amount"); // the supplier can read why
         vm.prank(supplier);
         vm.expectRevert("TALLY_CIRCUIT_111_DISPUTED_OR_OVERDUE");
         tally.requestAdvance(id);
@@ -301,6 +306,32 @@ contract TallyProtocolTest is Test {
         assertGt(tally.sharePriceE6(), priceAfterLoss);
     }
 
+    function test_SupplierCancelsBeforeAcceptanceAndCanRegisterTheDocumentAgain() public {
+        (bytes32 docSha, bytes32 commitment) = _newDoc();
+        vm.prank(supplier);
+        uint256 id = tally.createInvoice(client, 1_000e6, uint64(block.timestamp + 30 days), commitment, "file:test");
+
+        vm.prank(client);
+        vm.expectRevert("TALLY_ONLY_SUPPLIER");
+        tally.cancelInvoice(id);
+        vm.prank(supplier);
+        tally.cancelInvoice(id);
+        assertEq(uint8(tally.getInvoice(id).status), uint8(TallyProtocol.InvoiceStatus.CANCELLED));
+        vm.prank(client);
+        vm.expectRevert("TALLY_INVALID_STATUS");
+        tally.acceptInvoice(id, docSha);
+        (uint8 verdict,,,,,,) = tally.evaluateInvoiceDetailed(id);
+        assertEq(verdict, 7); // held, like a disputed invoice
+
+        vm.prank(supplier); // the same document again, now for the right amount
+        uint256 again = tally.createInvoice(client, 900e6, uint64(block.timestamp + 30 days), commitment, "file:test");
+        vm.prank(client);
+        tally.acceptInvoice(again, docSha);
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_CANNOT_CANCEL_NOW"); // accepted: the client has committed to pay
+        tally.cancelInvoice(again);
+    }
+
     function test_DirectPaymentPaysSupplierInFullAndBuildsNoHistory() public {
         uint256 id = _acceptedInvoice(client, 1_000e6, 30 days);
         uint256 supBefore = usdt.balanceOf(supplier);
@@ -356,6 +387,21 @@ contract TallyProtocolTest is Test {
         assertEq(tally.totalBadDebtWrittenOff(), 700e6);
     }
 
+    function test_KeeperFlagsOnlyLateAdvances() public {
+        uint256 late = _acceptedInvoice(client, 1_000e6, 10 days);
+        _fund(late);
+        uint256 notYet = _acceptedInvoice(client, 1_000e6, 30 days);
+        _fund(notYet);
+        _acceptedInvoice(client, 1_000e6, 10 days); // late too, but never advanced: no principal to mark down
+        vm.warp(block.timestamp + 11 days);
+
+        FlagOverdue keeper = new FlagOverdue();
+        assertEq(keeper.flagAll(tally), 1);
+        assertTrue(tally.getInvoice(late).overdueMarked);
+        assertFalse(tally.getInvoice(notYet).overdueMarked);
+        assertEq(keeper.flagAll(tally), 0); // a second run sends nothing
+    }
+
     function test_WithdrawIsLimitedToLiquidUsdt() public {
         uint256 id = _acceptedInvoice(client, 10_000e6, 30 days);
         _fund(id); // 7,000 out in an advance, 93,000 liquid, the LP's 100,000 position intact
@@ -393,6 +439,20 @@ contract TallyProtocolTest is Test {
         vm.stopPrank();
     }
 
+    function test_OwnershipMovesInTwoSteps() public {
+        address next = address(0x0E1);
+        vm.prank(owner);
+        tally.transferOwnership(next);
+        assertEq(tally.owner(), owner); // nothing changes until the new owner accepts
+        vm.prank(lp);
+        vm.expectRevert("TALLY_NOT_PENDING_OWNER");
+        tally.acceptOwnership();
+        vm.prank(next);
+        tally.acceptOwnership();
+        assertEq(tally.owner(), next);
+        assertEq(tally.pendingOwner(), address(0));
+    }
+
     function test_AdapterSwapIsInstantBeforeDepositsAndCanBeCancelled() public {
         PureBooleanCreditPolicy standIn = new PureBooleanCreditPolicy();
         TallyProtocol fresh = _vault(0);
@@ -412,6 +472,146 @@ contract TallyProtocolTest is Test {
         vm.prank(lp);
         vm.expectRevert("TALLY_NOT_OWNER");
         tally.setCircuitAdapter(address(standIn));
+    }
+
+    // ------------------------------------------------------------------ fixes from the pre-deploy review
+    function test_OnlyTheDeployerMintsDemoUsdt() public {
+        vm.prank(sybil);
+        vm.expectRevert("MOCK_ONLY_MINTER");
+        usdt.mint(address(tally), 2 ** 250); // would have overflowed the vault's share math for good
+        vm.prank(sybil);
+        usdt.faucet(1_000e6); // the capped faucet stays open to everyone
+        assertEq(usdt.balanceOf(sybil), 201_000e6);
+    }
+
+    function test_StorageRefIsCapped() public {
+        (, bytes32 commitment) = _newDoc();
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_STORAGE_REF_TOO_LONG");
+        tally.createInvoice(client, 1_000e6, uint64(block.timestamp + 30 days), commitment, string(new bytes(129)));
+        vm.prank(supplier);
+        tally.createInvoice(client, 1_000e6, uint64(block.timestamp + 30 days), commitment, string(new bytes(128)));
+    }
+
+    function test_TinyRepaymentsDoNotBuyATier() public {
+        // ten 10 USDT invoices advanced and repaid at once: about 2 USDT of fees
+        for (uint256 i = 0; i < 10; i++) {
+            uint256 small = _acceptedInvoice(client, 10e6, 30 days);
+            _fund(small);
+            _settle(small);
+        }
+        (,, uint32 onTime,,,, uint256 volume) = tally.getClientProfile(client);
+        assertEq(onTime, 10);
+        assertLt(volume, 100e6);
+
+        // a 50,000 invoice (45,000 ceiling, above 25% of the vault) is still refused, as for a new client
+        uint256 big = _acceptedInvoice(client, 50_000e6, 30 days);
+        (uint8 verdict,,,,,,) = tally.evaluateInvoiceDetailed(big);
+        assertEq(verdict, 2);
+    }
+
+    function test_SmallOnTimePaymentDoesNotClearALargeLateOne() public {
+        uint256 first = _acceptedInvoice(client, 10_000e6, 30 days);
+        _fund(first);
+        _settle(first); // 7,000 repaid on time
+        uint256 late = _acceptedInvoice(client, 10_000e6, 30 days);
+        _fund(late);
+        vm.warp(block.timestamp + 31 days);
+        _settle(late); // 8,000 repaid late
+
+        uint256 token = _acceptedInvoice(client, 10e6, 30 days);
+        _fund(token);
+        _settle(token); // 8 USDT on time
+        (,,,,, bool lastWasLate,) = tally.getClientProfile(client);
+        assertTrue(lastWasLate);
+
+        uint256 real = _acceptedInvoice(client, 12_000e6, 30 days);
+        assertEq(_fund(real), 8_400e6); // tier 1 (the late flag still costs a tier), at least the late 8,000
+        _settle(real); // on time and as large as the late one: the record recovers
+        (,,,,, lastWasLate,) = tally.getClientProfile(client);
+        assertFalse(lastWasLate);
+    }
+
+    function test_DepositsPauseWhileOverduePrincipalIsMarkedDown() public {
+        uint256 id = _acceptedInvoice(client, 10_000e6, 30 days);
+        _fund(id);
+        vm.warp(block.timestamp + 30 days + 1);
+        tally.flagOverdue(id); // the share price drops by the 7,000 principal
+        usdt.mint(sybil, 93_000e6);
+        vm.prank(sybil);
+        vm.expectRevert("TALLY_DEPOSITS_PAUSED_OVERDUE"); // no buying in at the marked-down price
+        tally.deposit(93_000e6);
+
+        _settle(id);
+        vm.prank(sybil);
+        tally.deposit(93_000e6);
+    }
+
+    function test_AdvanceNeedsAcceptanceEvenIfTheCircuitSaysYes() public {
+        vm.startPrank(owner);
+        TallyProtocol loose = new TallyProtocol(address(usdt), treasury, address(new AlwaysApproveTier3()));
+        loose.setClientCreditLimit(client, 50_000e6);
+        vm.stopPrank();
+        vm.startPrank(lp);
+        usdt.approve(address(loose), type(uint256).max);
+        loose.deposit(10_000e6);
+        vm.stopPrank();
+
+        (bytes32 docSha, bytes32 commitment) = _newDoc();
+        vm.prank(supplier);
+        uint256 id = loose.createInvoice(client, 1_000e6, uint64(block.timestamp + 30 days), commitment, "file:test");
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_NOT_ADVANCEABLE"); // not accepted
+        loose.requestAdvance(id);
+
+        vm.prank(client);
+        loose.acceptInvoice(id, docSha);
+        vm.prank(supplier);
+        loose.requestAdvance(id);
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_NOT_ADVANCEABLE"); // already funded
+        loose.requestAdvance(id);
+        assertEq(loose.totalPrincipalDeployed(), 900e6);
+    }
+
+    function test_AdapterProposalsExpireAndDoNotOutliveAnInstantSwap() public {
+        PureBooleanCreditPolicy standIn = new PureBooleanCreditPolicy();
+        vm.prank(owner);
+        tally.setCircuitAdapter(address(standIn));
+        vm.warp(block.timestamp + 14 days + 1);
+        vm.prank(owner);
+        vm.expectRevert("TALLY_PROPOSAL_EXPIRED");
+        tally.executeCircuitAdapter();
+
+        TallyProtocol fresh = _vault(1_000e6);
+        vm.prank(owner);
+        fresh.setCircuitAdapter(address(standIn)); // LPs are in: only proposed
+        uint256 shares = fresh.shareBalance(lp);
+        vm.prank(lp);
+        fresh.withdraw(shares);
+        vm.prank(owner);
+        fresh.setCircuitAdapter(address(adapter)); // no LPs left: instant, and the old proposal is gone
+        assertEq(fresh.pendingAdapter(), address(0));
+        vm.prank(owner);
+        vm.expectRevert("TALLY_NO_PENDING_ADAPTER");
+        fresh.executeCircuitAdapter();
+    }
+
+    function test_DisputedInvoiceCanBeCancelledAndItsDocumentReused() public {
+        (bytes32 docSha, bytes32 commitment) = _newDoc();
+        vm.prank(supplier);
+        uint256 id = tally.createInvoice(client, 1_000e6, uint64(block.timestamp + 30 days), commitment, "file:test");
+        vm.prank(client);
+        tally.disputeInvoice(id, "wrong amount");
+        vm.prank(supplier);
+        tally.cancelInvoice(id);
+        assertEq(uint8(tally.getInvoice(id).status), uint8(TallyProtocol.InvoiceStatus.CANCELLED));
+        assertEq(tally.disputeReason(id), "wrong amount"); // the reason stays readable
+
+        vm.prank(supplier);
+        uint256 again = tally.createInvoice(client, 900e6, uint64(block.timestamp + 30 days), commitment, "file:test");
+        vm.prank(client);
+        tally.acceptInvoice(again, docSha);
     }
 
     // ------------------------------------------------------------------ share accounting (fuzzed)
@@ -449,5 +649,24 @@ contract TallyProtocolTest is Test {
         vm.stopPrank();
         // the 1e6 virtual offset leaves the victim at most one share of rounding, worth about donation / 1e6
         assertGe(fresh.convertToAssets(shares), 1_000e6 - donation / 1e6 - 2);
+    }
+}
+
+/// @notice A circuit that approves everything at 90%: stands for a faulty or swapped processor.
+contract AlwaysApproveTier3 is ITallyCircuitAdapter {
+    function evaluate(uint256) external pure returns (uint8 verdict, uint8 tier) {
+        return (3, 3);
+    }
+
+    function processorAddress() external view returns (address) {
+        return address(this);
+    }
+
+    function circuitId() external pure returns (uint256) {
+        return 0;
+    }
+
+    function isLiveTapeOut() external pure returns (bool) {
+        return false;
     }
 }

@@ -1,0 +1,33 @@
+# The checks from the README on every push: circuit, contracts (the mainnet fork test is skipped without
+# XLAYER_RPC_URL), and the app's ABI check and production build.
+name: checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5 # the version the tests were run with; a new release cannot break CI on deadline day
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Circuit matches the reference on all 2,048 inputs, and the committed netlist is current
+        run: python3 circuit/build_credit_policy.py && git diff --exit-code circuit contracts/src
+
+      - name: Contract tests
+        working-directory: contracts
+        run: forge test
+
+      - name: App ABI check and production build
+        working-directory: app
+        run: npm ci && npm run check:abi && npm run build

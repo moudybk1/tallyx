@@ -72,8 +72,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                       class="link"
                       tabIndex={0}
                       onClick={() => shell.open(id)}
-                      onKeyDown={(e) => e.key === 'Enter' && shell.open(id)}
-                      aria-label={`Open invoice ${id}`}
+                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), shell.open(id))}
                     >
                       <td class="num">#{id}</td>
                       <td>

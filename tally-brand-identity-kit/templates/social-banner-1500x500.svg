@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 500" width="1500" height="500" fill="none">
+  <title>TALLY — Social &amp; Repository Header</title>
+  <rect width="1500" height="500" fill="#0F172A"/>
+  <line x1="0" y1="76" x2="1500" y2="76" stroke="#1E293B" stroke-width="1"/>
+  <line x1="0" y1="424" x2="1500" y2="424" stroke="#1E293B" stroke-width="1"/>
+  <line x1="110" y1="0" x2="110" y2="500" stroke="#1E293B" stroke-width="1"/>
+  <line x1="1390" y1="0" x2="1390" y2="500" stroke="#1E293B" stroke-width="1"/>
+  <rect x="110" y="75" width="96" height="3" fill="#2563EB"/>
+  <rect x="214" y="75" width="24" height="3" fill="#38BDF8"/>
+  <g transform="translate(310, 118) scale(1.1)">
+    <polygon points="102,84 160,84 120,204 62,204" fill="#F8FAFC"/>
+    <polygon points="58,36 176,36 102,84 42,84" fill="#2563EB"/>
+    <polygon points="176,36 160,84 102,84" fill="#1D4ED8"/>
+    <polygon points="160,84 206,66 192,108 144,132" fill="#38BDF8"/>
+    <polygon points="176,36 206,66 160,84" fill="#7DD3FC"/>
+  </g>
+  <g transform="translate(595, 168) scale(1.42)">
+    <path d="M0 0 H56 V13 H35 V64 H21 V13 H0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M93 0 H107 L132 64 H117 L111 48 H89 L83 64 H68 L93 0 Z M93 36 H107 L100 16 L93 36 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M148 0 H162 V51 H198 V64 H148 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M214 0 H228 V51 H264 V64 H214 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+    <path d="M276 0 H292 L308 27 L324 0 H340 L315 40 V64 H301 V40 L276 0 Z" fill="#F8FAFC" fill-rule="evenodd"/>
+  </g>
+  <text x="598" y="296" fill="#38BDF8" font-family="'SFMono-Regular', 'IBM Plex Mono', ui-monospace, Menlo, monospace" font-weight="600" font-size="21" letter-spacing="0.22em">THE POLICY IS THE CHIP</text>
+  <text x="598" y="334" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif" font-weight="500" font-size="19" letter-spacing="0.03em">Deterministic Invoice Factoring on X Layer · Powered by TapeOut</text>
+</svg>

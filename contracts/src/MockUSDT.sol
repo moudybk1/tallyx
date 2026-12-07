@@ -8,6 +8,10 @@ contract MockUSDT {
     string public constant symbol = "tUSDT-DEMO";
     uint8 public constant decimals = 6;
 
+    /// Only the deployer mints directly (seeding a demo). Everyone else uses the capped faucet: an open mint of 2**250
+    /// into the vault would overflow its share math and brick it for good.
+    address public immutable minter = msg.sender;
+
     uint256 public totalSupply;
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
@@ -21,6 +25,7 @@ contract MockUSDT {
     }
 
     function mint(address to, uint256 amount) external {
+        require(msg.sender == minter, "MOCK_ONLY_MINTER");
         _mint(to, amount);
     }
 

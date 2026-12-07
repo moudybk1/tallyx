@@ -59,7 +59,8 @@ contract TallyProtocol {
         FUNDED,
         SETTLED,
         DISPUTED,
-        DEFAULTED
+        DEFAULTED,
+        CANCELLED // withdrawn by the supplier before acceptance; its document can be registered again
     }
 
     struct Invoice {
@@ -89,6 +90,8 @@ contract TallyProtocol {
         uint32 lateCount;
         uint32 defaultCount;
         bool lastWasLate;
+        uint256 onTimeVolume; // advance principal repaid on time: what the history bucket measures
+        uint256 lateAdvance; // advance of the payment that set lastWasLate; only an on-time one as large clears it
     }
 
     // -------------------------------------------------------------------------
@@ -96,6 +99,7 @@ contract TallyProtocol {
     // -------------------------------------------------------------------------
     address public immutable usdt;
     address public owner;
+    address public pendingOwner; // two-step transfer: a mistyped address cannot take the vault's admin away
     address public treasury;
     ITallyCircuitAdapter public circuitAdapter;
 
@@ -116,9 +120,12 @@ contract TallyProtocol {
     uint256 public nextInvoiceId = 1;
     mapping(uint256 => Invoice) internal invoices; // read with getInvoice / getInvoicesRange
     mapping(bytes32 => bool) public usedDocCommitments;
+    mapping(uint256 => string) public disputeReason; // the client's words, for the supplier to read
     mapping(address => ClientRecord) public clients;
 
     uint256 private locked = 1;
+    uint256 public constant MAX_REASON_BYTES = 280;
+    uint256 public constant MAX_STORAGE_REF_BYTES = 128; // long refs would push invoice reads past the RPC's eth_call gas cap
 
     // -------------------------------------------------------------------------
     // EVENTS
@@ -137,6 +144,7 @@ contract TallyProtocol {
     );
     event InvoiceAccepted(uint256 indexed id, address indexed client, uint64 timestamp);
     event InvoiceDisputed(uint256 indexed id, address indexed client, string reason);
+    event InvoiceCancelled(uint256 indexed id, address indexed supplier);
     event CreditPolicyEvaluated(uint256 indexed id, uint256 inputBits, uint8 verdict, uint8 tier);
     event AdvanceFunded(uint256 indexed id, address indexed supplier, uint256 advanceAmount, uint8 tier);
     event InvoiceSettled(
@@ -157,6 +165,8 @@ contract TallyProtocol {
     event CircuitFrozen(address indexed adapter);
     event ClientCreditLimitUpdated(address indexed client, uint256 creditLimit);
     event OwnershipTransferred(address indexed previousOwner, address indexed newOwner);
+    event OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner);
+    event TreasuryUpdated(address indexed previousTreasury, address indexed newTreasury);
 
     // -------------------------------------------------------------------------
     // MODIFIERS
@@ -213,8 +223,11 @@ contract TallyProtocol {
         return convertToAssets(1e6);
     }
 
+    /// @notice Paused while flagged overdue principal is out of the share price: otherwise anyone could flag a late
+    ///         invoice, buy shares at the marked-down price and gain when the client pays a day later.
     function deposit(uint256 assets) external nonReentrant returns (uint256 shares) {
         require(assets > 0, "TALLY_ZERO_DEPOSIT");
+        require(overduePrincipal == 0, "TALLY_DEPOSITS_PAUSED_OVERDUE");
         shares = convertToShares(assets);
         require(shares > 0, "TALLY_ZERO_SHARES");
         totalShares += shares;
@@ -250,6 +263,7 @@ contract TallyProtocol {
         require(_dueDate > block.timestamp, "TALLY_DUE_DATE_PAST");
         require(_docCommitment != bytes32(0), "TALLY_ZERO_DOC_COMMITMENT");
         require(bytes(_storageRef).length > 0, "TALLY_EMPTY_STORAGE_REF");
+        require(bytes(_storageRef).length <= MAX_STORAGE_REF_BYTES, "TALLY_STORAGE_REF_TOO_LONG");
         require(!usedDocCommitments[_docCommitment], "TALLY_DUPLICATE_DOCUMENT");
 
         usedDocCommitments[_docCommitment] = true;
@@ -295,18 +309,36 @@ contract TallyProtocol {
         require(
             inv.status == InvoiceStatus.CREATED || inv.status == InvoiceStatus.ACCEPTED, "TALLY_CANNOT_DISPUTE_NOW"
         );
+        require(bytes(_reason).length <= MAX_REASON_BYTES, "TALLY_REASON_TOO_LONG");
         inv.status = InvoiceStatus.DISPUTED;
+        disputeReason[_id] = _reason;
         emit InvoiceDisputed(_id, msg.sender, _reason);
+    }
+
+    /// @notice The supplier withdraws an invoice that was never advanced: one the client has not accepted (a typo, or
+    ///         one that expired) or one the client disputed. The document commitment is released, so the same document
+    ///         can be registered again.
+    function cancelInvoice(uint256 _id) external {
+        Invoice storage inv = invoices[_id];
+        require(inv.supplier != address(0), "TALLY_NOT_FOUND");
+        require(msg.sender == inv.supplier, "TALLY_ONLY_SUPPLIER");
+        require(inv.status == InvoiceStatus.CREATED || inv.status == InvoiceStatus.DISPUTED, "TALLY_CANNOT_CANCEL_NOW");
+        inv.status = InvoiceStatus.CANCELLED;
+        usedDocCommitments[inv.docCommitment] = false;
+        emit InvoiceCancelled(_id, msg.sender);
     }
 
     // -------------------------------------------------------------------------
     // CREDIT POLICY CIRCUIT INPUT (11 bits, bit 0 first: E D F A T L H0 H1 K Lt C)
     // -------------------------------------------------------------------------
-    function historyBucket(address client) public view returns (uint256) {
-        uint256 n = clients[client].onTimeCount;
-        if (n == 0) return 0;
-        if (n <= 2) return 1;
-        if (n <= 9) return 2;
+    /// @notice The client's on-time record measured against this invoice's 90% ceiling, by principal repaid, not by
+    ///         count: ten tiny invoices repaid in one block no longer buy the top tier for a large one.
+    ///         0: under half the ceiling, 1: up to 2x, 2: up to 10x, 3: 10x or more.
+    function historyBucket(address client, uint256 ceiling) public view returns (uint256) {
+        uint256 v = clients[client].onTimeVolume;
+        if (v * 2 < ceiling) return 0;
+        if (v < 2 * ceiling) return 1;
+        if (v < 10 * ceiling) return 2;
         return 3;
     }
 
@@ -329,7 +361,10 @@ contract TallyProtocol {
             && (totalPrincipalDeployed + ceiling) * BPS <= grossAssets * MAX_UTILIZATION_BPS;
 
         bits = 1; // E
-        if (inv.status != InvoiceStatus.DISPUTED && inv.status != InvoiceStatus.DEFAULTED && block.timestamp <= inv.dueDate) {
+        if (
+            inv.status != InvoiceStatus.DISPUTED && inv.status != InvoiceStatus.DEFAULTED
+                && inv.status != InvoiceStatus.CANCELLED && block.timestamp <= inv.dueDate
+        ) {
             bits |= 1 << 1; // D
         }
         if (
@@ -345,7 +380,7 @@ contract TallyProtocol {
 
     function _creditBits(address client, uint256 ceiling) private view returns (uint256 bits) {
         ClientRecord storage c = clients[client];
-        bits = historyBucket(client) << 6; // H0, H1
+        bits = historyBucket(client, ceiling) << 6; // H0, H1
         if (c.defaultCount > 0) bits |= 1 << 8; // K
         if (c.lastWasLate) bits |= 1 << 9; // Lt
         uint256 assets = totalVaultAssets();
@@ -399,6 +434,9 @@ contract TallyProtocol {
         if (verdict == VERDICT_REJECT_TENOR_RISK) revert("TALLY_CIRCUIT_110_TENOR_EXCEEDS_60D");
         if (verdict == VERDICT_HOLD_DISPUTED_OR_OVERDUE) revert("TALLY_CIRCUIT_111_DISPUTED_OR_OVERDUE");
         require(verdict == VERDICT_APPROVE_ADVANCE && tier >= 1 && tier <= 3, "TALLY_CIRCUIT_REJECTED");
+
+        // The circuit already refuses these; checked again so a faulty circuit cannot fund twice or before acceptance.
+        require(inv.status == InvoiceStatus.ACCEPTED && block.timestamp <= inv.dueDate, "TALLY_NOT_ADVANCEABLE");
 
         uint256 advance = (inv.faceValue * advanceBpsForTier(tier)) / BPS;
         ClientRecord storage c = clients[inv.client];
@@ -490,7 +528,7 @@ contract TallyProtocol {
 
         inv.status = InvoiceStatus.SETTLED;
         inv.settledAt = uint64(block.timestamp);
-        _recordRepayment(inv.client, block.timestamp > inv.dueDate);
+        _recordRepayment(inv.client, block.timestamp > inv.dueDate, inv.advanceAmount);
         _releasePrincipal(inv);
 
         totalYieldDistributed += baseLpYield + latePenaltyToLp;
@@ -536,21 +574,22 @@ contract TallyProtocol {
     function _recover(Invoice storage inv) private {
         inv.status = InvoiceStatus.SETTLED;
         inv.settledAt = uint64(block.timestamp);
-        clients[inv.client].lastWasLate = true;
-        clients[inv.client].lateCount += 1;
+        _recordRepayment(inv.client, true, inv.advanceAmount);
         totalRecovered += inv.faceValue;
         _safeTransferFrom(usdt, msg.sender, address(this), inv.faceValue);
         emit InvoiceRecovered(inv.id, msg.sender, inv.faceValue);
     }
 
-    function _recordRepayment(address client, bool late) private {
+    function _recordRepayment(address client, bool late, uint256 advance) private {
         ClientRecord storage c = clients[client];
         if (late) {
             c.lateCount += 1;
             c.lastWasLate = true;
+            c.lateAdvance = advance;
         } else {
             c.onTimeCount += 1;
-            c.lastWasLate = false;
+            c.onTimeVolume += advance;
+            if (advance >= c.lateAdvance) c.lastWasLate = false; // a token payment cannot wash out a large late one
         }
     }
 
@@ -601,11 +640,11 @@ contract TallyProtocol {
             uint32 lateCount,
             uint32 defaultCount,
             bool lastWasLate,
-            uint256 bucket
+            uint256 onTimeVolume
         )
     {
         ClientRecord storage c = clients[client];
-        return (c.creditLimit, c.activeExposure, c.onTimeCount, c.lateCount, c.defaultCount, c.lastWasLate, historyBucket(client));
+        return (c.creditLimit, c.activeExposure, c.onTimeCount, c.lateCount, c.defaultCount, c.lastWasLate, c.onTimeVolume);
     }
 
     function getInvoicesRange(uint256 _startId, uint256 _limit) external view returns (Invoice[] memory list) {
@@ -634,6 +673,8 @@ contract TallyProtocol {
         require(!circuitFrozen, "TALLY_CIRCUIT_FROZEN");
         require(_newAdapter != address(0), "TALLY_ZERO_ADAPTER");
         if (totalShares == 0) {
+            pendingAdapter = address(0); // an older proposal must not outlive this swap
+            pendingAdapterEta = 0;
             _setAdapter(_newAdapter);
             return;
         }
@@ -647,6 +688,8 @@ contract TallyProtocol {
         address next = pendingAdapter;
         require(next != address(0), "TALLY_NO_PENDING_ADAPTER");
         require(block.timestamp >= pendingAdapterEta, "TALLY_TIMELOCK_ACTIVE");
+        // a proposal lapses 7 days after it could first run: LPs are never held to a notice given long ago
+        require(block.timestamp <= uint256(pendingAdapterEta) + CIRCUIT_TIMELOCK, "TALLY_PROPOSAL_EXPIRED");
         pendingAdapter = address(0);
         pendingAdapterEta = 0;
         _setAdapter(next);
@@ -669,13 +712,21 @@ contract TallyProtocol {
 
     function setTreasury(address _newTreasury) external onlyOwner {
         require(_newTreasury != address(0), "TALLY_ZERO_TREASURY");
+        emit TreasuryUpdated(treasury, _newTreasury);
         treasury = _newTreasury;
     }
 
+    /// @notice Step one of two: the new owner must call acceptOwnership(). Proposing address(0) cancels.
     function transferOwnership(address _newOwner) external onlyOwner {
-        require(_newOwner != address(0), "TALLY_ZERO_OWNER");
-        emit OwnershipTransferred(owner, _newOwner);
-        owner = _newOwner;
+        pendingOwner = _newOwner;
+        emit OwnershipTransferStarted(owner, _newOwner);
+    }
+
+    function acceptOwnership() external {
+        require(msg.sender == pendingOwner, "TALLY_NOT_PENDING_OWNER");
+        emit OwnershipTransferred(owner, msg.sender);
+        owner = msg.sender;
+        pendingOwner = address(0);
     }
 
     function _setAdapter(address _adapter) private {

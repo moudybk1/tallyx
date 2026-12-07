@@ -1,0 +1,89 @@
+{
+  "$schema": "https://tr.designtokens.org/format/",
+  "brand": {
+    "name": "TALLY",
+    "tagline": "THE POLICY IS THE CHIP",
+    "direction": "Silicon Cobalt \u2014 Institutional Clearinghouse",
+    "color": {
+      "midnightSlate": {
+        "$value": "#0F172A",
+        "$type": "color",
+        "$description": "60% Brand Anchor \u2014 primary ink, dark surface, light-mode stem"
+      },
+      "precisionCobalt": {
+        "$value": "#2563EB",
+        "$type": "color",
+        "$description": "30% Brand Primary \u2014 primary CTA, active focus, crossbar"
+      },
+      "deepCobaltFold": {
+        "$value": "#1D4ED8",
+        "$type": "color",
+        "$description": "Hover state and origami fold crease facet"
+      },
+      "glacierSky": {
+        "$value": "#38BDF8",
+        "$type": "color",
+        "$description": "10% Brand Accent \u2014 signal fold wing and active circuit bit highlight"
+      },
+      "iceSky": {
+        "$value": "#7DD3FC",
+        "$type": "color",
+        "$description": "Upper bevel crystal highlight"
+      }
+    },
+    "surface": {
+      "canvas": {
+        "$value": "#F8FAFC",
+        "$type": "color"
+      },
+      "panel": {
+        "$value": "#FFFFFF",
+        "$type": "color"
+      },
+      "rail": {
+        "$value": "#F1F5F9",
+        "$type": "color"
+      },
+      "rule": {
+        "$value": "#E2E8F0",
+        "$type": "color"
+      }
+    },
+    "semanticVerdict": {
+      "approveFg": {
+        "$value": "#0D5C3E",
+        "$type": "color"
+      },
+      "approveBg": {
+        "$value": "#E9F5EF",
+        "$type": "color"
+      },
+      "waitFg": {
+        "$value": "#854D0E",
+        "$type": "color"
+      },
+      "waitBg": {
+        "$value": "#FEF7E6",
+        "$type": "color"
+      },
+      "rejectFg": {
+        "$value": "#991B1B",
+        "$type": "color"
+      },
+      "rejectBg": {
+        "$value": "#FCEAEA",
+        "$type": "color"
+      }
+    },
+    "typography": {
+      "uiStack": {
+        "$value": "-apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+        "$type": "fontFamily"
+      },
+      "monoStack": {
+        "$value": "'SFMono-Regular', 'IBM Plex Mono', ui-monospace, Menlo, Monaco, Consolas, monospace",
+        "$type": "fontFamily"
+      }
+    }
+  }
+}

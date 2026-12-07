@@ -81,21 +81,21 @@ export function storageLabel(ref: string): string {
   return 'External';
 }
 
-// The supplier's own browser remembers each document key (by public commitment) so the payment link can be
+// The supplier's own browser remembers each document key (by public commitment and by storageRef) so the payment link can be
 // shown again after a reload. The key still never leaves this browser except inside the link the supplier sends.
 const memory = new Map<string, string>();
 
-export function rememberKey(docCommitment: string, keyFragment: string): void {
-  memory.set(docCommitment.toLowerCase(), keyFragment);
+export function rememberKey(id: string, keyFragment: string): void {
+  memory.set(id.toLowerCase(), keyFragment);
   try {
-    localStorage.setItem(LOCAL_KEY + docCommitment.toLowerCase(), keyFragment);
+    localStorage.setItem(LOCAL_KEY + id.toLowerCase(), keyFragment);
   } catch {
     /* storage can be unavailable in a sandboxed frame: the key then lives until the tab closes */
   }
 }
 
-export function recallKey(docCommitment: string): string | null {
-  const k = docCommitment.toLowerCase();
+export function recallKey(id: string): string | null {
+  const k = id.toLowerCase();
   try {
     return memory.get(k) ?? localStorage.getItem(LOCAL_KEY + k);
   } catch {

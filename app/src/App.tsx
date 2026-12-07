@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getAddress, parseEventLogs, type Address, type Hex } from 'viem';
 import { APP_CONFIG, chain, explorerUrl, IS_XLAYER, isConfigured } from './lib/config';
-import { connectedAccount, connectWallet, ensureAllowance, injectedProvider, publicClient, sendTx, type Stage } from './lib/chain';
+import { connectedAccount, connectWallet, ensureAllowance, injectedProvider, okxAppLink, publicClient, sendTx, type Stage } from './lib/chain';
 import { readDetail, readPolicy, readSnapshot, ST, tally, usdt, type Detail, type Invoice, type Policy, type Snapshot } from './lib/tally';
-import { encryptInvoiceFile, parseHashFragment } from './lib/crypto';
+import { buildDewebInvoiceUrl, encryptInvoiceFile, parseHashFragment } from './lib/crypto';
 import { deliverHandoff, packHandoff, rememberKey, type Handoff } from './lib/storage';
-import { explain } from './lib/errors';
-import { fmtDate, fmtPct, fmtSharePrice, fmtUsdt, shortAddr } from './lib/format';
+import { explain, rejectedInWallet } from './lib/errors';
+import { fmtDate, fmtPct, fmtSharePrice, fmtUsdt, sameAddr, shortAddr } from './lib/format';
 import { TALLY_ABI } from './lib/abi';
 import { Board, Star, type Sheet } from './art';
-import { invoiceState, TallyMark, TIER_PCT, type Tone } from './components';
+import { Arrow, invoiceState, PageIcon, TallyLogo, TallyMark, TIER_PCT, type Tone } from './components';
 import { Ledger } from './views/Ledger';
 import { InvoiceView } from './views/InvoiceView';
 import { Register } from './views/Register';
 import { Vault } from './views/Vault';
 import { PolicyView } from './views/PolicyView';
 
-export type View = 'ledger' | 'invoice' | 'new' | 'vault' | 'policy';
+/** 'home' is the landing page; every other view is inside the app. */
+export type View = 'home' | 'ledger' | 'invoice' | 'new' | 'vault' | 'policy';
 
 /** Every action resolves to true once its transaction is confirmed, false if it failed or was cancelled. */
 export type Actions = {
   register(f: { file: File; client: Address; face: bigint; days: number }): Promise<boolean>;
   accept(id: bigint, docSha256: Hex): Promise<boolean>;
-  dispute(id: bigint): Promise<boolean>;
+  dispute(id: bigint, reason: string): Promise<boolean>;
+  cancel(id: bigint): Promise<boolean>;
   draw(id: bigint): Promise<boolean>;
   pay(inv: Invoice): Promise<boolean>;
   flagOverdue(id: bigint): Promise<boolean>;
@@ -41,13 +43,22 @@ export type Shell = {
   go(view: View): void;
 };
 
-type Notice = { tone: Tone; text: string; tx?: Hex };
+type Notice = { tone: Tone; text: string; tx?: Hex; link?: { href: string; label: string } };
 
 const REFRESH_MS = 12_000;
+const IN_APP = 'tally.inApp'; // sessionStorage: a reload inside the app stays in the app
+
+function resumed(): boolean {
+  try {
+    return !!sessionStorage.getItem(IN_APP);
+  } catch {
+    return false; // storage can be unavailable in a sandboxed frame
+  }
+}
 
 export function App() {
   const start = useRef(parseHashFragment()).current;
-  const [view, setView] = useState<View>(start.invoiceId ? 'invoice' : 'ledger');
+  const [view, setView] = useState<View>(start.invoiceId ? 'invoice' : resumed() ? 'ledger' : 'home');
   const [selectedId, setSelectedId] = useState<number | null>(start.invoiceId);
   const [linkKey, setLinkKey] = useState(start);
   const [account, setAccount] = useState<Address | null>(null);
@@ -70,15 +81,15 @@ export function App() {
     const mine = ++generation.current;
     try {
       const { account, selectedId, view } = current.current;
-      const s = await readSnapshot(account);
+      const s = await readSnapshot(account, view === 'invoice' ? selectedId : null);
       if (mine !== generation.current) return; // a newer refresh superseded this one
+      // the detail first, so a new status never shows beside the old status's circuit panel
+      const inv = view === 'invoice' ? s.invoices.find((i) => Number(i.id) === selectedId) : undefined;
+      const d = inv ? await readDetail(inv) : null;
+      if (mine !== generation.current) return;
       setSnap(s);
       setRpcError('');
-      const inv = view === 'invoice' ? s.invoices.find((i) => Number(i.id) === selectedId) : undefined;
-      if (inv) {
-        const d = await readDetail(inv);
-        if (mine === generation.current) setDetail(d);
-      }
+      if (d) setDetail(d);
     } catch (err) {
       if (mine === generation.current) setRpcError(explain(err));
     }
@@ -89,13 +100,23 @@ export function App() {
     try {
       setPolicy(await readPolicy());
     } catch {
-      /* the next snapshot refresh reports RPC trouble */
+      // the snapshot refresh reports RPC trouble; without the policy the owner's credit lines and the circuit
+      // explorer cannot show, so keep asking
+      setTimeout(refreshPolicy, REFRESH_MS);
     }
   }, []);
 
   useEffect(() => {
     refresh();
   }, [account, selectedId, view]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(IN_APP, view === 'home' ? '' : '1');
+    } catch {
+      /* see resumed() */
+    }
+  }, [view]);
 
   useEffect(() => {
     refreshPolicy();
@@ -107,12 +128,20 @@ export function App() {
     const timer = setInterval(tick, REFRESH_MS);
     window.addEventListener('focus', tick);
 
+    // A payment link's key is held in memory (linkKey) once read: take it out of the address bar and history, so a
+    // copied page address or a later visitor of this browser does not carry it.
+    const dropKey = () => {
+      const { invoiceId, keyFragment } = parseHashFragment();
+      if (invoiceId && keyFragment) history.replaceState(null, '', `${location.pathname}${location.search}#inv=${invoiceId}`);
+    };
+    dropKey();
     const onHash = () => {
       const parsed = parseHashFragment();
       if (!parsed.invoiceId) return;
       setLinkKey(parsed);
       setSelectedId(parsed.invoiceId);
-      show('invoice', 'top');
+      go('invoice');
+      dropKey();
     };
     window.addEventListener('hashchange', onHash);
 
@@ -129,23 +158,25 @@ export function App() {
   }, []);
 
   // ------------------------------------------------------------------ navigation
-  /** Changes page, then lands at the top, or on the invoice card when going back to the list. */
-  const show = (v: View, where: 'top' | 'card') => {
+  /** Changes page and lands at its top. */
+  const go = (v: View) => {
+    // A reload follows the address bar, so a payment link's #inv= must not outlive the invoice page.
+    if (v !== 'invoice' && location.hash) history.replaceState(null, '', location.pathname + location.search);
     setView(v);
     requestAnimationFrame(() => {
-      if (where === 'card') document.getElementById('invoices')?.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
-      else window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      document.querySelector<HTMLElement>('main.page')?.focus({ preventScroll: true }); // keyboard and screen reader land on the new page
     });
   };
-  const go = (v: View) => show(v, v === 'ledger' && view !== 'ledger' ? 'card' : 'top');
   const open = (id: number) => {
     if (id !== selectedId) setDetail(null);
     setSelectedId(id);
+    history.replaceState(null, '', `${location.pathname}${location.search}#inv=${id}`);
     go('invoice');
   };
 
-  // the scene in view on the home page, for the index down the right edge
-  const home = view === 'ledger' && isConfigured();
+  // the scene in view on the landing page, for the index down the right edge
+  const home = view === 'home';
   const [scene, setScene] = useState(0);
   useEffect(() => {
     if (!home) return;
@@ -169,19 +200,20 @@ export function App() {
       seen.disconnect();
     };
   }, [home]);
-  const menu = useRef<HTMLDialogElement>(null);
   /** An in-page link that scrolls to its section without touching the hash, which payment links use. */
   const jump = (id: string) => (e: MouseEvent) => {
     e.preventDefault();
     document.getElementById(id)?.scrollIntoView();
   };
-  const menuGo = (v: View) => {
-    menu.current?.close();
-    show(v, v === 'ledger' ? 'card' : 'top');
-  };
 
   // ------------------------------------------------------------------ writes
   async function connect() {
+    if (!injectedProvider()) {
+      const text = 'No wallet in this browser. Install OKX Wallet or MetaMask and reload, or on a phone open this page in the OKX app.';
+      const page = linkKey.invoiceId && linkKey.keyFragment ? buildDewebInvoiceUrl('', linkKey.invoiceId, linkKey.keyFragment) : location.href;
+      setNotice({ tone: 'deny', text, link: { href: okxAppLink(page), label: 'Open in OKX Wallet' } });
+      return;
+    }
     try {
       setAccount(await connectWallet());
       setNotice(null);
@@ -201,14 +233,17 @@ export function App() {
     setBusy('Preparing');
     try {
       const result = await action(setBusy, account);
+      setBusy('Reading the result from the chain');
+      await refresh(); // until the new state is read, the old status's buttons would offer the same action again
       setNotice(typeof result === 'string' ? { tone: 'ok', text: result } : result);
       return true;
     } catch (err) {
       setNotice({ tone: 'deny', text: explain(err) });
+      refresh();
       return false;
     } finally {
       setBusy(null);
-      refresh();
+      refreshPolicy(); // owner, adapter, freeze and first deposit all show on the policy page
     }
   }
 
@@ -225,13 +260,24 @@ export function App() {
         // Key and ciphertext are saved once the registration is known to be valid but before it is signed:
         // a registered invoice whose key or file was lost could never be accepted, and the same document
         // cannot be registered twice.
+        let delivered = false;
         const receipt = await sendTx(me, call('createInvoice', [f.client, f.face, due, docCommitment, handoff.ref]), stage, () => {
           rememberKey(docCommitment, keyFragment);
+          rememberKey(handoff.ref, keyFragment); // by its own file too: a retried registration reuses the commitment
           deliverHandoff(handoff);
+          delivered = true;
+        }).catch((err) => {
+          // Refused in the wallet means nothing was sent, so the file just saved belongs to no invoice.
+          if (delivered && handoff.mode === 'file' && rejectedInWallet(err)) {
+            throw new Error(`Cancelled in the wallet, so nothing was registered. Delete ${handoff.fileName} from your downloads.`);
+          }
+          throw err;
         });
         const [created] = parseEventLogs({ abi: TALLY_ABI, eventName: 'InvoiceCreated', logs: receipt.logs });
         const id = Number(created.args.id);
         handoffs.set(id, handoff);
+        stage('Reading the new invoice');
+        await refresh();
         open(id);
         return {
           tone: 'ok',
@@ -249,10 +295,16 @@ export function App() {
         return { tone: 'ok', tx: r.transactionHash, text: `Invoice #${id} accepted with document proof. The supplier can now ask the circuit for an advance.` };
       }),
 
-    dispute: (id) =>
+    dispute: (id, reason) =>
       run(async (stage, me) => {
-        const r = await sendTx(me, call('disputeInvoice', [id, 'CLIENT_DISPUTED']), stage);
+        const r = await sendTx(me, call('disputeInvoice', [id, reason]), stage);
         return { tone: 'ok', tx: r.transactionHash, text: `Invoice #${id} is disputed. No advance can be drawn against it.` };
+      }),
+
+    cancel: (id) =>
+      run(async (stage, me) => {
+        const r = await sendTx(me, call('cancelInvoice', [id]), stage);
+        return { tone: 'ok', tx: r.transactionHash, text: `Invoice #${id} is cancelled. Its document can be registered again.` };
       }),
 
     draw: (id) =>
@@ -295,7 +347,6 @@ export function App() {
         if (balance < amount) throw new Error(`This wallet holds ${fmtUsdt(balance)} USDT.`);
         await ensureAllowance(me, amount, stage);
         const r = await sendTx(me, call('deposit', [amount]), stage);
-        refreshPolicy(); // the first deposit starts the 7-day timelock on circuit swaps
         return { tone: 'ok', tx: r.transactionHash, text: `Deposited ${fmtUsdt(amount)} USDT into the vault.` };
       }),
 
@@ -328,7 +379,7 @@ export function App() {
   // ------------------------------------------------------------------ render
   const shell: Shell = { account, busy, connect, open, go };
   const selected = snap?.invoices.find((i) => Number(i.id) === selectedId);
-  const pages: [View, string][] = [
+  const pages: [View & Parameters<typeof PageIcon>[0]['page'], string][] = [
     ['ledger', 'Invoices'],
     ['new', 'New invoice'],
     ['vault', 'Vault'],
@@ -336,83 +387,35 @@ export function App() {
   ];
   const txUrl = notice?.tx ? explorerUrl('tx', notice.tx) : null;
   const live = policy?.live !== false;
-  const faucet = (inMenu: boolean) =>
-    APP_CONFIG.enableFaucet &&
-    account && (
-      <button
-        class="tag"
-        disabled={!!busy}
-        onClick={() => {
-          if (inMenu) menu.current?.close(); // so its progress and result are seen
-          actions.faucet();
-        }}
-      >
-        Get demo USDT
-      </button>
-    );
+  const foot = (
+    <footer class="foot">
+      <TallyMark />
+      <p>
+        Documents are encrypted in your browser and stay private. Wallets, amounts and due dates are public on {IS_XLAYER ? 'X Layer' : 'chain'}. Not audited.
+      </p>
+    </footer>
+  );
 
   return (
     <>
-      <header class="bar">
-        <button class="brand" onClick={() => show('ledger', 'top')} aria-label="Tally, home">
-          <TallyMark />
-          Tally
-        </button>
-        <div class="bar-right">
-          <span class="hide-narrow">{faucet(false)}</span>
-          <button class={`tag wallet ${account || !walletKnown ? '' : 'lit'}`} onClick={connect} title={account ?? undefined}>
-            {account ? (
-              <>
-                <span class="num">{shortAddr(account)}</span>
-                {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
-              </>
-            ) : (
-              'Connect wallet'
-            )}
-          </button>
-          <button class="tag" onClick={() => menu.current?.showModal()} aria-haspopup="dialog">
-            Menu
-          </button>
-        </div>
-      </header>
-
-      <dialog class="menu" ref={menu} aria-label="Menu">
-        <div class="bar">
-          <span class="brand">
-            <TallyMark />
-            Tally
-          </span>
-          <div class="bar-right">
-            <button class="tag" onClick={() => menu.current?.close()}>
-              Close
-            </button>
-          </div>
-        </div>
-        <nav aria-label="Pages">
-          {pages.map(([v, label]) => (
-            <button key={v} onClick={() => menuGo(v)} aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}>
-              {label}
-            </button>
-          ))}
-        </nav>
-        <div class="menu-foot">
-          {policy && (
-            <p>
-              {chain.name}, {policy.live ? <>credit policy on TapeOut circuit <span class="num">#{String(policy.circuitId)}</span></> : 'credit policy on a stand-in contract'}
-            </p>
-          )}
-          {faucet(true)}
-        </div>
-      </dialog>
-
       <Board home={home} sheet={snap ? sheetOf(snap) : null} />
 
-      {home && (
+      {home ? (
         <>
+          <header class="bar">
+            <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
+              <TallyLogo />
+            </button>
+            <button class="cta ghost" onClick={() => go('ledger')}>
+              Launch app
+              <Arrow />
+            </button>
+          </header>
+
           <nav class="chapters" aria-label="Scenes on this page">
             {CHAPTERS.map(([id, name], i) => (
-              <a key={id} href={`#${id}`} onClick={jump(id)} aria-current={scene === i ? 'step' : undefined} aria-label={name}>
-                {scene === i ? name : String(i + 1).padStart(2, '0')}
+              <a key={id} href={`#${id}`} onClick={jump(id)} aria-current={scene === i ? 'step' : undefined}>
+                {name}
               </a>
             ))}
           </nav>
@@ -434,8 +437,9 @@ export function App() {
                 vault advances 70, 80 or 90% of it.
               </p>
               <div class="actions">
-                <button class="btn primary" onClick={() => go('new')}>
-                  Register an invoice
+                <button class="cta" onClick={() => go('ledger')}>
+                  Launch app
+                  <Arrow />
                 </button>
                 <a class="more" href="#how" onClick={jump('how')}>
                   Scroll to learn more…
@@ -494,49 +498,93 @@ export function App() {
             </div>
           </section>
         </>
-      )}
-
-      <main class="page" id="invoices" data-scene={home ? '' : undefined}>
-        <div class="card">
-          {isConfigured() && snap && (
-            <div class="doc-head">
-              <span>
-                <TallyMark size={16} />
-                Tally · {chain.name}
-              </span>
-              <span>
-                {docRef(view, selectedId, snap)} · as of {fmtDate(snap.now)}
-              </span>
+      ) : (
+        <div class="app">
+          <aside class="side">
+            <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
+              <TallyLogo />
+            </button>
+            <nav class="side-nav" aria-label="Pages">
+              {pages.map(([v, label]) => (
+                <button key={v} onClick={() => go(v)} aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}>
+                  <PageIcon page={v} />
+                  {label}
+                  {v === 'ledger' && snap && <span class="num">{snap.invoices.length}</span>}
+                </button>
+              ))}
+            </nav>
+            <div class="side-foot">
+              {policy && (
+                <p class="side-net">
+                  {chain.name}
+                  <br />
+                  {policy.live ? <>TapeOut circuit <span class="num">#{String(policy.circuitId)}</span></> : 'Stand-in policy contract'}
+                </p>
+              )}
+              {APP_CONFIG.enableFaucet && account && (
+                <button class="tag" disabled={!!busy} onClick={() => actions.faucet()}>
+                  Get<span class="hide-narrow"> demo</span> USDT
+                </button>
+              )}
+              <button class={`tag wallet ${account || !walletKnown ? '' : 'lit'}`} onClick={connect} title={account ?? undefined}>
+                {account ? (
+                  <>
+                    <span class="num">{shortAddr(account)}</span>
+                    {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
+                  </>
+                ) : (
+                  'Connect wallet'
+                )}
+              </button>
             </div>
-          )}
-          {!isConfigured() ? (
-            <Setup />
-          ) : !snap ? (
-            <Loading failed={!!rpcError} />
-          ) : view === 'new' ? (
-            <Register shell={shell} snap={snap} onSubmit={actions.register} />
-          ) : view === 'vault' ? (
-            <Vault shell={shell} snap={snap} actions={actions} />
-          ) : view === 'policy' ? (
-            <PolicyView shell={shell} snap={snap} policy={policy} actions={actions} />
-          ) : view === 'invoice' ? (
-            <InvoiceView
-              key={selectedId ?? 0}
-              shell={shell}
-              snap={snap}
-              invoice={selected}
-              invoiceId={selectedId}
-              detail={detail && selected && detail.id === selected.id ? detail : null}
-              policy={policy}
-              linkKey={linkKey.invoiceId === selectedId ? linkKey.keyFragment : ''}
-              handoff={selectedId ? handoffs.get(selectedId) : undefined}
-              actions={actions}
-            />
-          ) : (
-            <Ledger shell={shell} snap={snap} />
-          )}
+          </aside>
+
+          <div class="app-main">
+            <main class="page" tabIndex={-1}>
+              <div class="card">
+                {isConfigured() && snap && (
+                  <div class="doc-head">
+                    <span>
+                      <TallyMark />
+                      Tally · {chain.name}
+                    </span>
+                    <span>
+                      {docRef(view, selectedId, snap)} · as of {fmtDate(snap.now)}
+                    </span>
+                  </div>
+                )}
+                {!isConfigured() ? (
+                  <Setup />
+                ) : !snap ? (
+                  <Loading failed={!!rpcError} />
+                ) : view === 'new' ? (
+                  <Register shell={shell} snap={snap} onSubmit={actions.register} />
+                ) : view === 'vault' ? (
+                  <Vault shell={shell} snap={snap} actions={actions} />
+                ) : view === 'policy' ? (
+                  <PolicyView shell={shell} snap={snap} policy={policy} actions={actions} />
+                ) : view === 'invoice' ? (
+                  <InvoiceView
+                    key={`${selectedId ?? 0}:${linkKey.invoiceId === selectedId ? linkKey.keyFragment : ''}`}
+                    shell={shell}
+                    snap={snap}
+                    invoice={selected}
+                    invoiceId={selectedId}
+                    detail={detail && selected && detail.id === selected.id ? detail : null}
+                    policy={policy}
+                    linkKey={linkKey.invoiceId === selectedId ? linkKey.keyFragment : ''}
+                    handoff={selectedId ? handoffs.get(selectedId) : undefined}
+                    actions={actions}
+                  />
+                ) : (
+                  <Ledger shell={shell} snap={snap} />
+                )}
+              </div>
+            </main>
+            {foot}
+          </div>
         </div>
-      </main>
+      )}
 
       {/* progress and results stay in view wherever the visitor is on the page */}
       <div class="notices" aria-live="polite">
@@ -554,6 +602,7 @@ export function App() {
                   View transaction
                 </a>
               )}
+              {notice.link && <a href={notice.link.href}>{notice.link.label}</a>}
             </span>
             <button onClick={() => setNotice(null)}>Dismiss</button>
           </div>
@@ -563,14 +612,17 @@ export function App() {
             <span>{rpcError}</span>
           </div>
         )}
+        {policy && !sameAddr(policy.usdt, APP_CONFIG.usdtToken) && (
+          <div class="note tone-deny banner" role="alert">
+            <span>
+              This page was built for token {shortAddr(APP_CONFIG.usdtToken)}, but the vault takes {shortAddr(policy.usdt)}: payments and deposits would
+              fail. Rebuild with VITE_USDT_ADDRESS={policy.usdt}.
+            </span>
+          </div>
+        )}
       </div>
 
-      <footer class="foot">
-        <TallyMark />
-        <p>
-          Documents are encrypted in your browser and stay private. Wallets, amounts and due dates are public on {IS_XLAYER ? 'X Layer' : 'chain'}. Not audited.
-        </p>
-      </footer>
+      {home && foot}
     </>
   );
 }
@@ -605,10 +657,9 @@ function sheetOf(snap: Snapshot): Sheet | null {
 }
 
 const CHAPTERS: [string, string][] = [
-  ['start', 'start'],
-  ['how', 'how'],
-  ['the-vault', 'vault'],
-  ['invoices', 'invoices'],
+  ['start', 'Intro'],
+  ['how', 'How it works'],
+  ['the-vault', 'Vault'],
 ];
 
 function Loading({ failed }: { failed: boolean }) {

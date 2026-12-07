@@ -1,0 +1,97 @@
+/* ==========================================================================
+   TALLY Brand & UI Design Tokens — "Silicon Cobalt" System
+   Zero-CDN, Deterministic Clearinghouse Aesthetic for X Layer DeWEB
+   ========================================================================== */
+
+:root {
+  /* 3-Color Core Brand Palette (60 / 30 / 10 Proportion) */
+  --tally-slate: #0F172A;          /* 60% Brand Anchor */
+  --tally-cobalt: #2563EB;         /* 30% Brand Primary Action */
+  --tally-cobalt-hover: #1D4ED8;   /* Primary Hover / Fold Crease */
+  --tally-sky: #38BDF8;            /* 10% Brand Signal Accent */
+  --tally-sky-soft: #7DD3FC;       /* Upper Facet Highlight */
+
+  /* Neutral Surfaces & Structural Rules (Light Mode Default) */
+  --surface-canvas: #F8FAFC;
+  --surface-panel: #FFFFFF;
+  --surface-rail: #F1F5F9;
+  --ink-primary: #0F172A;
+  --ink-secondary: #334155;
+  --ink-muted: #64748B;
+  --rule-hairline: #E2E8F0;
+  --rule-strong: #CBD5E1;
+
+  /* Semantic Circuit Verdicts (CreditPolicyGate 3-bit output y0 y1 y2) */
+  --verdict-approve-fg: #0D5C3E;   /* 011 APPROVED (Tier 1: 70%, Tier 2: 80%, Tier 3: 90%) */
+  --verdict-approve-bg: #E9F5EF;
+  --verdict-approve-border: #A7F3D0;
+
+  --verdict-wait-fg: #854D0E;      /* 000 INVALID / 001 WAIT_CLIENT_ACCEPTANCE */
+  --verdict-wait-bg: #FEF7E6;
+  --verdict-wait-border: #FDE68A;
+
+  --verdict-reject-fg: #991B1B;    /* 010 REJECT_POLICY / 100-111 HALT */
+  --verdict-reject-bg: #FCEAEA;
+  --verdict-reject-border: #FECACA;
+
+  /* Zero-CDN System Typography */
+  --font-ui: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "SFMono-Regular", "IBM Plex Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
+
+  /* Sharp Clearinghouse Geometry */
+  --radius-sharp: 2px;
+  --radius-control: 4px;
+  --border-hairline: 1px solid var(--rule-hairline);
+}
+
+[data-theme="dark"] {
+  --surface-canvas: #0B1120;
+  --surface-panel: #0F172A;
+  --surface-rail: #1E293B;
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+  --rule-hairline: #1E293B;
+  --rule-strong: #334155;
+
+  --verdict-approve-fg: #6EE7B7;
+  --verdict-approve-bg: rgba(13, 92, 62, 0.28);
+  --verdict-approve-border: rgba(110, 231, 183, 0.3);
+
+  --verdict-wait-fg: #FCD34D;
+  --verdict-wait-bg: rgba(133, 77, 14, 0.28);
+  --verdict-wait-border: rgba(252, 211, 77, 0.3);
+
+  --verdict-reject-fg: #FCA5A5;
+  --verdict-reject-bg: rgba(153, 27, 27, 0.28);
+  --verdict-reject-border: rgba(252, 165, 165, 0.3);
+}
+
+/* Mandatory Tabular Numerals for Financial & Circuit Figures */
+.tabular-data,
+.money,
+.circuit-bits {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tally-panel {
+  background: var(--surface-panel);
+  border: var(--border-hairline);
+  border-radius: var(--radius-sharp);
+}
+
+.tally-btn-primary {
+  background: var(--tally-cobalt);
+  color: #FFFFFF;
+  border: 1px solid var(--tally-cobalt);
+  border-radius: var(--radius-control);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tally-btn-primary:hover {
+  background: var(--tally-cobalt-hover);
+  border-color: var(--tally-cobalt-hover);
+}

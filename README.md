@@ -9,7 +9,7 @@ taped out on TapeOut (`CreditPolicyGate`) reads eleven facts the contract measur
 | `app/` | The web app: Preact + viem, built into one HTML file for X Layer DeWEB |
 | `contracts/` | `TallyProtocol`, the TapeOut adapter, deploy scripts, Foundry tests |
 | `circuit/` | Generator and exhaustive check of the circuit (stdlib Python) |
-| `tally-v4-master-package/` | The original spec and reference package, kept unchanged |
+| `tally-v4-master-package/` | The original spec and reference package, kept unchanged (its runbook and status notes predate this repo: follow this README) |
 
 ## For judges
 
@@ -22,7 +22,8 @@ money is involved: you need OKX Wallet (or another EVM wallet) on X Layer and a 
 | App | `https://<id>.tapekit.org` |
 | Demo video | `<link>` |
 | TallyProtocol | `0x…` |
-| Credit policy | TapeOut circuit `#…` on processor `0x…` |
+| Policy adapter | `0x…` |
+| Credit policy | TapeOut circuit `#…` on processor `0x39E44DbA62811E87fDe122CA4d6c082568a384D0` (TapeFun) |
 | Demo USDT | `0x…` |
 | Credit line requests | `<Telegram or email>` |
 
@@ -36,8 +37,9 @@ On a phone, open the app link in the browser inside the OKX app. The phone's own
   free `eval`: the same call the vault makes before it pays an advance. All 2,048 combinations are open.
 - **Vault.** Liquidity, share price, utilization, and every fee, loss and recovery since launch.
 
-**As a liquidity provider, one account.** Connect, press **Get demo USDT** (10,000 per press), deposit on the **Vault**
-page, then withdraw part of it.
+**As a liquidity provider, one account.** Connect, press **Get demo USDT** (10,000 per press; **Get USDT** on a phone),
+deposit on the **Vault** page, then withdraw part of it. Deposits pause while an overdue advance is marked down in the
+share price, so nobody buys in at that discount.
 
 **A full invoice round, two accounts.** The contract refuses an invoice whose supplier and client are the same wallet,
 so add a second account in OKX Wallet.
@@ -46,14 +48,15 @@ so add a second account in OKX Wallet.
    invoice), enter account B's address, 100 to 400 USDT and 30 days, then **Encrypt and register**. Keep the
    `.tally.json` file that downloads and copy the payment link.
 2. **Account B, the client.** Open the payment link, choose the `.tally.json` file, press **Decrypt and compare with
-   the chain**, then **Accept invoice**. Accepting reveals the document's SHA-256, which only the decrypted file gives.
+   the chain**, then **Accept**. Accepting reveals the document's SHA-256, which only the decrypted file gives.
 3. **Account A.** The circuit now approves tier 1, 70% for a new client, and the page says the client has no credit
    line. That is the fraud rule at work: the vault advances nothing against a wallet its owner has not vetted, or a
    supplier could invoice a wallet it controls, which is exactly what account B is. Send account B's address to the
    contact above and we set a credit line as soon as we see it. Then **Draw**: the advance lands in account A.
 4. **Account B.** Press **Get demo USDT**, then **Pay**. The vault keeps its fee, account A receives the rest of its
-   reserve, and the client's record goes up: account B's next invoice is advanced at 80%, and at 90% after three
-   on-time payments.
+   reserve, and the client's record goes up. The record is the USDT of advances repaid on time, measured against the
+   next invoice's 90% advance: from half of it the circuit gives 80%, from twice 90%. Measuring volume rather than
+   count means a run of tiny invoices cannot buy the top tier for a large one.
 
 Worth trying on purpose: for a new client, an invoice above about a quarter of the vault (the Vault page shows its
 size) is refused with verdict 010, and a due date more than 60 days out with 110.
@@ -65,7 +68,7 @@ clock.
 
 ## Try it locally
 
-Needs Node 18+, [Foundry](https://getfoundry.sh) and Python 3. Three terminals:
+Needs Node 20+, [Foundry](https://getfoundry.sh) and Python 3. Three terminals:
 
 ```bash
 anvil
@@ -126,30 +129,65 @@ cd contracts && forge test
 ```
 
 ```bash
+cd contracts && XLAYER_RPC_URL=https://rpc.xlayer.tech forge test --match-contract TapeOutForkTest
+```
+
+The real tape-out on a copy of X Layer mainnet, sending nothing: it mints the NAND, tapes out on TapeFun, then checks the
+circuit id, the shape and netlist the adapter pins, all 2,048 inputs through the live processor, and one advance from a
+vault bound to it. Without `XLAYER_RPC_URL` these three tests are skipped; with it in `contracts/.env` (below), plain
+`forge test` runs them too.
+
+```bash
 cd app && npm run check:abi
 ```
 
 Compares every function the app calls with the compiled contracts (run `forge build` first). `npm run build` also
-type-checks.
+type-checks. The same checks, except the fork test, run on every push (`.github/workflows/ci.yml`).
 
 ## Deploy to X Layer mainnet
 
-TapeOut exists on mainnet only (chain 196), so there is no testnet step. The deployer wallet needs OKB for gas.
-Never put the private key in a file that is committed.
+TapeOut exists on mainnet only (chain 196), so there is no testnet step: run the fork test above first. Leave
+`--broadcast` off any `forge script` below to simulate it against mainnet first.
+
+Put an RPC in `contracts/.env` (git ignores it, Foundry reads it): your own endpoint, or the public
+`https://rpc.xlayer.tech`. The commands below reach it as `--rpc-url xlayer`.
+
+```ini
+XLAYER_RPC_URL=https://...
+```
+
+The deployer becomes the vault's owner. It needs a little OKB (about 0.02 covers the tape-out, the deploy and the
+verification at X Layer's gas price) and must be a plain key: NAND transistors are ERC-1155 tokens, which an address
+with code, such as an EIP-7702 smart-account delegation, refuses. `cast code <deployer> --rpc-url xlayer` must print
+`0x`. Type keys in rather than writing them in a command, so they stay out of shell history and files:
 
 ```bash
 cd contracts
-export DEPLOYER_PRIVATE_KEY=0x...
+read -rs DEPLOYER_PRIVATE_KEY && export DEPLOYER_PRIVATE_KEY
 export TAPEOUT_CIRCUITS=0x39E44DbA62811E87fDe122CA4d6c082568a384D0
-forge script script/TapeOutCreditPolicy.s.sol:TapeOutCreditPolicy --rpc-url https://rpc.xlayer.tech --broadcast --slow
+forge script script/TapeOutCreditPolicy.s.sol:TapeOutCreditPolicy --rpc-url xlayer --broadcast --slow
 ```
 
-That tapes out the circuit and prints its id. Then:
+That tapes out the circuit and prints its id. In the same shell:
 
 ```bash
-export TREASURY_ADDRESS=0x... CREDIT_POLICY_CIRCUIT_ID=<id> DEMO_CLIENT=0x...
-export USDT_ADDRESS=   # empty deploys MockUSDT with a faucet; set 0x779Ded0c9e1022225f8E0630b35a9b54bE713736 for USD₮0
-forge script script/DeployXLayer.s.sol:DeployXLayer --rpc-url https://rpc.xlayer.tech --broadcast --slow
+export CREDIT_POLICY_CIRCUIT_ID=<id> TREASURY_ADDRESS=0x... DEMO_CLIENT=0x...
+export USDT_ADDRESS=   # empty deploys MockUSDT with a faucet (the judging demo); USD₮0 is 0x779Ded0c9e1022225f8E0630b35a9b54bE713736
+read -rs OKLINK_API_KEY && export OKLINK_API_KEY   # from oklink.com, so judges can read the verified source
+forge script script/DeployXLayer.s.sol:DeployXLayer --rpc-url xlayer --broadcast --slow \
+  --verify --verifier oklink --verifier-api-key $OKLINK_API_KEY \
+  --verifier-url https://www.oklink.com/api/v5/explorer/contract/verify-source-code-plugin/XLAYER
+```
+
+The log must say `Live TapeOut adapter (pinned)`. The script refuses another chain, and refuses `TAPEOUT_CIRCUITS`
+without `CREDIT_POLICY_CIRCUIT_ID` or the other way round. Note what it prints: TallyProtocol, the adapter, the USDT
+token and the treasury. If verification fails (OKLink can need a minute after the deploy), verify each contract on its
+own, with `src/TapeOutCircuitAdapter.sol:TapeOutCircuitAdapter` and `src/MockUSDT.sol:MockUSDT` as well:
+
+```bash
+forge verify-contract <address> src/TallyProtocol.sol:TallyProtocol --guess-constructor-args --rpc-url xlayer \
+  --verifier oklink --verifier-api-key $OKLINK_API_KEY \
+  --verifier-url https://www.oklink.com/api/v5/explorer/contract/verify-source-code-plugin/XLAYER
 ```
 
 Build the page:
@@ -158,46 +196,108 @@ Build the page:
 cd ../app && cp .env.example .env
 ```
 
-Fill `VITE_TALLY_PROTOCOL` (and `VITE_USDT_ADDRESS`, `VITE_ENABLE_MOCK_FAUCET=true` if you deployed MockUSDT), then:
+In `app/.env` set `VITE_TALLY_PROTOCOL`, `VITE_USDT_ADDRESS` (the "USDT token" line) and, for MockUSDT,
+`VITE_ENABLE_MOCK_FAUCET=true`. Optional: `VITE_DEWEB_BASE_URL`, and your own `VITE_XLAYER_RPC_URL`, which is tried
+before the public RPCs. It is baked into the public page, so use a keyed URL only if the provider restricts the key to
+your DeWEB domain; wallets are never given it. Check the token matches the vault (the page also warns if it does not),
+then build:
 
 ```bash
-npm install && npm run build
+cast call <TallyProtocol> "usdt()(address)" --rpc-url https://rpc.xlayer.tech
 ```
 
+```bash
+npm ci && npm run build && grep -ci <TallyProtocol> dist/index.html
+```
+
+The count must be 1 or more: a build without the address still succeeds and only shows a "No vault address" page.
 Upload `app/dist/index.html` to your DeWEB container. It is the whole app: no other files, no external requests except
 the X Layer RPC.
 
-If you deploy without `CREDIT_POLICY_CIRCUIT_ID`, the vault runs on a Solidity stand-in of the same policy and the app
-says so. `SwitchToLiveCircuit` (same script file) moves it to the taped-out circuit: instantly before the first deposit,
-with seven days' notice after. `cast send <protocol> "freezeCircuit()"` from the owner makes the current circuit
-permanent.
+Keep a keeper running. It flags advances the moment they are late, so their principal leaves the share price before an
+LP can exit at the old one; it sends nothing when nothing is late. Any wallet with a little OKB can run it:
+
+```bash
+cd ../contracts && read -rs KEEPER_PRIVATE_KEY && export KEEPER_PRIVATE_KEY
+while true; do TALLY_PROTOCOL=<TallyProtocol> forge script script/FlagOverdue.s.sol:FlagOverdue --rpc-url xlayer --broadcast; sleep 300; done
+```
+
+Circuit and admin, from `contracts/` with the deployer key exported:
+
+- Deployed without the circuit (neither variable set), the vault runs on a Solidity stand-in of the same policy and the
+  app says so. This moves it to the taped-out circuit, at once before the first deposit, with seven days' notice after
+  (it reads `TAPEOUT_CIRCUITS` and `CREDIT_POLICY_CIRCUIT_ID` too):
+  `TALLY_PROTOCOL=<TallyProtocol> forge script script/DeployXLayer.s.sol:SwitchToLiveCircuit --rpc-url xlayer --broadcast`.
+  After the notice, within the next seven days:
+  `cast send <TallyProtocol> "executeCircuitAdapter()" --rpc-url xlayer --private-key $DEPLOYER_PRIVATE_KEY`.
+- `cast send <TallyProtocol> "freezeCircuit()" --rpc-url xlayer --private-key $DEPLOYER_PRIVATE_KEY` makes the live
+  circuit permanent. It cannot be undone.
+- Ownership moves in two steps: `transferOwnership(new)`, then `acceptOwnership()` from the new owner.
 
 ### Before judging
 
-Judges see an empty vault unless it is seeded. With the owner wallet and two client wallets you control:
+Judges see an empty vault unless it is seeded. The owner is the deployer address: import its key into a browser wallet
+to use the **Credit policy** page, or set lines with cast (6 decimals, so `25000000000` is 25,000 USDT; `DEMO_CLIENT`
+already has 25,000):
 
-1. On **Credit policy**, give both client wallets a credit line (25,000 is plenty).
-2. Deposit 2,000 demo USDT on **Vault**.
-3. Make one client seasoned: three invoices of 20 USDT to it, each drawn and paid at once. It now gets 90%, the other
-   70%.
-4. Record the demo video (script in `tally-v4-master-package/docs/08`, section 4), then top the vault up to about 10,000
-   so several judges can draw at once without reaching the 85% cap.
-5. Fill the table under "For judges", and watch its contact channel while judging runs: each request is one
-   **Set credit line** on **Credit policy** (2,000 USDT per judge wallet covers the suggested invoices).
+```bash
+cast send <TallyProtocol> "setClientCreditLimit(address,uint256)" <client> 25000000000 --rpc-url xlayer --private-key $DEPLOYER_PRIVATE_KEY
+```
+
+With the owner as supplier and two client wallets you control:
+
+1. Give both clients a credit line, and deposit 2,000 demo USDT on **Vault**.
+2. Season one client: three 400 USDT invoices to it, each with a different document, each drawn and paid at once. It
+   repays 280 + 320 + 320 = 920 USDT on time, over twice the 360 advance of a 400 invoice, so it now gets 90%; the
+   other client 70%.
+3. Leave two invoices open for judges to look at: one accepted but not drawn, one drawn but not paid.
+4. Start the keeper, and check every contract shows as verified on OKLink.
+5. Record the demo video (script in `tally-v4-master-package/docs/08`, section 4; after seeding the invoice numbers start
+   higher than #001), then top the vault up to about 10,000 so several judges can draw at once without reaching the 85%
+   cap. Freezing the circuit after recording is optional and final.
+6. Fill the table under "For judges", push the repo and set its GitHub homepage to the DeWEB URL. While judging runs,
+   watch the contact channel: each request is one credit line (2,000 USDT per judge wallet covers the suggested
+   invoices).
 
 ## What is and is not verified
 
 Verified on a local chain through the real UI: deposit, register (encrypt, file handoff, link), document check, accept,
 dispute, every circuit verdict and tier, draw, on-time and late payment, overdue mark-down, write-off, recovery,
-withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 25 of 25, two
-of them fuzzing the share accounting.
+withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 36 of 36, two
+of them fuzzing the share accounting. The fork test passes against the live TapeOut processor on X Layer: the circuit
+gets the id the tape-out script prints (TapeOut's `nextId()` names the newest circuit, so ours is the one after), its
+netlist matches the pin byte for byte, and its answers match the reference on all 2,048 inputs.
 
 Not run from here: the mainnet tape-out and deployment (they need your key and OKB) and the DeWEB upload.
 
 ## Where the app departs from the reference package
 
-The contracts and the circuit are unchanged. The app was rewritten, and where the docs and the code disagreed or the
-docs led to a wrong result, the app follows the contract:
+The circuit is unchanged. The contracts gained what running a vault for real needed, most of it from a review before
+the mainnet deploy:
+
+- The client's history (the circuit's H bits) measures USDT of advances repaid on time against the invoice being
+  priced, not a count of payments: ten 10 USDT invoices repaid in one block used to buy the top tier for a 50,000 one.
+  A late payment is only cleared by an on-time one at least as large.
+- Deposits pause while flagged overdue principal is out of the share price, or anyone could flag a late invoice, buy
+  shares at the discount and gain when the client pays a day later.
+- `requestAdvance` itself also checks the invoice is accepted, not yet advanced and not past due, so a faulty circuit
+  cannot fund twice. A circuit-change proposal lapses seven days after it could first run, and an instant swap clears
+  it.
+- `storageRef` is capped at 128 bytes (long ones pushed invoice reads past the RPC's gas cap), and only MockUSDT's
+  deployer can `mint`: an open mint of 2^250 into the vault would have overflowed its share math for good. The faucet
+  stays open.
+- A supplier can cancel an invoice that was never advanced, waiting for the client or disputed (status `CANCELLED`); the
+  document can then be registered again, so a typo in the amount is no longer permanent.
+- A dispute keeps the client's reason on chain (`disputeReason`, up to 280 bytes) for the supplier to read.
+- Ownership moves in two steps, and a treasury change emits an event.
+- `foundry.toml` builds for Shanghai instead of Paris: the live TapeOut contracts use `PUSH0`, so scripts calling them
+  reverted in simulation. X Layer mainnet runs Shanghai and Cancun opcodes.
+- The tape-out script reads the circuit id after the tape-out: TapeOut's `nextId()` is the newest id, not the next one.
+- `script/FlagOverdue.s.sol` is a keeper for overdue flags. `DeployXLayer` refuses another chain and half a circuit
+  configuration, which used to deploy the stand-in quietly.
+
+The app was rewritten, and where the docs and the code disagreed or the docs led to a wrong result, the app follows the
+contract:
 
 - Due dates and "days late" use the chain's clock, not the computer's.
 - The new invoice id is read from the `InvoiceCreated` event, not guessed from the invoice count.
@@ -207,14 +307,21 @@ docs led to a wrong result, the app follows the contract:
   supplier cannot run a page inside the app through a crafted file.
 - The credit-line limit, which the contract enforces but the reference UI never showed, is explained before a draw.
 - Withdrawals can be partial. Withdrawing everything reverts while part of the vault is out in advances.
-- The look is not the "Institutional Clearinghouse" of `docs/07`. It follows the Raven site, turned to invoices: a
-  circuit board in perspective behind every page (a canvas drawn in `app/src/art.tsx`) where the newest invoice on
-  the vault lies as a glowing sheet, printed with its real number, dates, parties, total and document fingerprint
-  (its items are encrypted, so they show redacted), and a bus of traces carries it to the credit-policy chip; three
-  stamp blocks stand for the 70, 80 and 90% tiers. The camera glides between those scenes as the home page scrolls.
-  The working content sits on a grey card set like a document: a perforated top edge, a header line on chain time,
-  dotted leaders, and states as rubber stamps. The two fonts (Geist and Geist Mono, OFL, see
+- The look follows the Silicon Cobalt brand kit (`tally-brand-identity-kit/`): midnight slate, precision cobalt for
+  actions, glacier sky for focus and lit circuit bits, and verdicts in their own green, amber and red. A circuit board
+  in perspective sits behind every page (a canvas drawn in `app/src/art.tsx`) where the newest invoice on the vault
+  lies as a glowing sheet, printed with its real number, dates, parties, total and document fingerprint (its items are
+  encrypted, so they show redacted), and a bus of traces carries it to the credit-policy chip, which carries the
+  Dual-Fold T mark; three stamp blocks stand for the 70, 80 and 90% tiers. The camera glides between those scenes as
+  the home page scrolls. The working content sits on a white card set like a document: a perforated top edge, a header
+  line on chain time, dotted leaders, and states as flat verdict badges. The two fonts (Geist and Geist Mono, OFL, see
   `app/src/fonts/OFL.txt`) are subset and inlined into the single file, so there are still no external requests.
 - Circuit bits are marked by whether they block the advance, not by whether they are 0. For three inputs 0 is the good
   value, and "already advanced" is not an error on an invoice that is advanced.
+- On a phone without a wallet, Connect offers to open the page, link key included, in the OKX app's browser.
+- A payment link to an invoice older than the newest 500 still opens: that invoice is read on its own.
+- Once a payment link is opened, its key is taken out of the address bar and history; it stays in the page's memory.
+- A decrypted document is saved as `invoice-<id>.<pdf|png|jpg>`, named from its checked type, never from the
+  supplier's file name, which is no longer stored.
+- The page reads the vault's token and warns when its build points at another one.
 - `optional-phase2-ops` still validates the old V2 file format and was left out.
