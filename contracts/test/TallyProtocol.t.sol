@@ -61,12 +61,30 @@ contract TallyProtocolTest is Test {
         commitment = keccak256(abi.encodePacked(docSha));
     }
 
-    function _acceptedInvoice(address payer, uint256 face, uint256 tenor) internal returns (uint256 id) {
+    function _acceptedInvoice(address payer, uint256 face, uint256 tenor) internal returns (uint256) {
+        return _acceptedInvoice(tally, payer, face, tenor);
+    }
+
+    function _acceptedInvoice(TallyProtocol v, address payer, uint256 face, uint256 tenor) internal returns (uint256 id) {
         (bytes32 docSha, bytes32 commitment) = _newDoc();
         vm.prank(supplier);
-        id = tally.createInvoice(payer, face, uint64(block.timestamp + tenor), commitment, "file:test");
+        id = v.createInvoice(payer, face, uint64(block.timestamp + tenor), commitment, "file:test");
         vm.prank(payer);
-        tally.acceptInvoice(id, docSha);
+        v.acceptInvoice(id, docSha);
+    }
+
+    /// A second vault on the same adapter, with the client's 50,000 line and `liquidity` from the LP (0 = empty).
+    function _vault(uint256 liquidity) internal returns (TallyProtocol v) {
+        vm.startPrank(owner);
+        v = new TallyProtocol(address(usdt), treasury, address(adapter));
+        v.setClientCreditLimit(client, 50_000e6);
+        vm.stopPrank();
+        if (liquidity > 0) {
+            vm.startPrank(lp);
+            usdt.approve(address(v), type(uint256).max);
+            v.deposit(liquidity);
+            vm.stopPrank();
+        }
     }
 
     function _fund(uint256 id) internal returns (uint256 advance) {
@@ -151,20 +169,8 @@ contract TallyProtocolTest is Test {
     }
 
     function test_ConcentrationRejectsNewClientInSmallVault() public {
-        vm.startPrank(owner);
-        TallyProtocol small = new TallyProtocol(address(usdt), treasury, address(adapter));
-        small.setClientCreditLimit(client, 50_000e6);
-        vm.stopPrank();
-        vm.startPrank(lp);
-        usdt.approve(address(small), type(uint256).max);
-        small.deposit(2_000e6); // 25% cap = 500; a 1,000 invoice has a 900 ceiling
-        vm.stopPrank();
-
-        (bytes32 docSha, bytes32 commitment) = _newDoc();
-        vm.prank(supplier);
-        uint256 id = small.createInvoice(client, 1_000e6, uint64(block.timestamp + 30 days), commitment, "file:test");
-        vm.prank(client);
-        small.acceptInvoice(id, docSha);
+        TallyProtocol small = _vault(2_000e6); // 25% cap = 500; a 1,000 invoice has a 900 ceiling
+        uint256 id = _acceptedInvoice(small, client, 1_000e6, 30 days);
 
         (uint8 verdict, uint8 tier,,,,,) = small.evaluateInvoiceDetailed(id);
         assertEq(verdict, 2); // 010: new client (base 1) minus concentration (1) = 0
@@ -172,6 +178,59 @@ contract TallyProtocolTest is Test {
         vm.prank(supplier);
         vm.expectRevert("TALLY_CIRCUIT_010_CREDIT_POLICY");
         small.requestAdvance(id);
+    }
+
+    // ------------------------------------------------------------------ safety verdicts
+    function test_UtilizationCapGivesVerdict101() public {
+        TallyProtocol small = _vault(1_000e6);
+        uint256 id = _acceptedInvoice(small, client, 1_000e6, 30 days);
+        // 1,000 liquid covers the 900 ceiling, but 900 out of 1,000 is above the 85% cap
+        (uint8 verdict,,,,,,) = small.evaluateInvoiceDetailed(id);
+        assertEq(verdict, 5);
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_CIRCUIT_101_INSUFFICIENT_LIQ");
+        small.requestAdvance(id);
+    }
+
+    function test_TenorAndPastDueVerdicts() public {
+        uint256 far = _acceptedInvoice(client, 1_000e6, 90 days);
+        (uint8 verdict,,,,,,) = tally.evaluateInvoiceDetailed(far);
+        assertEq(verdict, 6);
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_CIRCUIT_110_TENOR_EXCEEDS_60D");
+        tally.requestAdvance(far);
+
+        vm.warp(block.timestamp + 31 days); // now 59 days out: the same invoice is approved
+        (verdict,,,,,,) = tally.evaluateInvoiceDetailed(far);
+        assertEq(verdict, 3);
+
+        uint256 soon = _acceptedInvoice(client, 1_000e6, 10 days);
+        vm.warp(block.timestamp + 11 days);
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_CIRCUIT_111_DISPUTED_OR_OVERDUE");
+        tally.requestAdvance(soon);
+    }
+
+    function test_DisputeStopsAdvanceAndPayment() public {
+        uint256 id = _acceptedInvoice(client, 1_000e6, 30 days);
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_ONLY_CLIENT");
+        tally.disputeInvoice(id, "supplier cannot");
+
+        vm.prank(client);
+        tally.disputeInvoice(id, "wrong amount");
+        vm.prank(supplier);
+        vm.expectRevert("TALLY_CIRCUIT_111_DISPUTED_OR_OVERDUE");
+        tally.requestAdvance(id);
+        vm.prank(client);
+        vm.expectRevert("TALLY_INVALID_SETTLE_STATUS");
+        tally.settleInvoice(id);
+
+        uint256 funded = _acceptedInvoice(client, 1_000e6, 30 days);
+        _fund(funded);
+        vm.prank(client);
+        vm.expectRevert("TALLY_CANNOT_DISPUTE_NOW");
+        tally.disputeInvoice(funded, "too late");
     }
 
     // ------------------------------------------------------------------ fraud and proof
@@ -242,6 +301,73 @@ contract TallyProtocolTest is Test {
         assertGt(tally.sharePriceE6(), priceAfterLoss);
     }
 
+    function test_DirectPaymentPaysSupplierInFullAndBuildsNoHistory() public {
+        uint256 id = _acceptedInvoice(client, 1_000e6, 30 days);
+        uint256 supBefore = usdt.balanceOf(supplier);
+        uint256 vaultBefore = usdt.balanceOf(address(tally));
+        _settle(id);
+        assertEq(usdt.balanceOf(supplier) - supBefore, 1_000e6);
+        assertEq(usdt.balanceOf(address(tally)), vaultBefore);
+        assertEq(usdt.balanceOf(treasury), 0);
+        (,, uint32 onTime,,,,) = tally.getClientProfile(client);
+        assertEq(onTime, 0); // the vault took no risk, so the client earns no record
+    }
+
+    function test_LatePenaltyStopsAtTheReserveAndCreditIsReleased() public {
+        uint256 id = _acceptedInvoice(client, 1_000e6, 30 days);
+        _fund(id); // 700 advance, 15 LP fee, 5 protocol fee: 280 reserve
+        (, uint256 exposure,,,,,) = tally.getClientProfile(client);
+        assertEq(exposure, 700e6);
+
+        vm.warp(block.timestamp + 30 days + 200 days); // 0.2% a day for 200 days = 400, more than the reserve
+        (uint256 daysLate,, uint256 penalty,, uint256 payout) = tally.previewSettlement(id);
+        assertEq(daysLate, 200);
+        assertEq(penalty, 280e6);
+        assertEq(payout, 0);
+
+        uint256 supBefore = usdt.balanceOf(supplier);
+        _settle(id);
+        assertEq(usdt.balanceOf(supplier), supBefore);
+        assertEq(tally.totalLatePenaltiesToLp(), 280e6);
+        (, exposure,,,,,) = tally.getClientProfile(client);
+        assertEq(exposure, 0);
+    }
+
+    function test_OverdueAndWriteOffWaitForTheirTime() public {
+        uint256 id = _acceptedInvoice(client, 1_000e6, 30 days);
+        vm.expectRevert("TALLY_NOT_FUNDED");
+        tally.flagOverdue(id);
+        _fund(id);
+        vm.expectRevert("TALLY_NOT_OVERDUE");
+        tally.flagOverdue(id);
+
+        vm.warp(block.timestamp + 30 days + 1);
+        tally.flagOverdue(id);
+        vm.expectRevert("TALLY_ALREADY_FLAGGED");
+        tally.flagOverdue(id);
+
+        vm.warp(block.timestamp + 30 days - 1); // exactly due date + 30 days: grace still running
+        vm.expectRevert("TALLY_GRACE_PERIOD_ACTIVE");
+        tally.writeOffDefault(id);
+        vm.warp(block.timestamp + 1);
+        tally.writeOffDefault(id);
+        assertEq(tally.overduePrincipal(), 0);
+        assertEq(tally.totalPrincipalDeployed(), 0);
+        assertEq(tally.totalBadDebtWrittenOff(), 700e6);
+    }
+
+    function test_WithdrawIsLimitedToLiquidUsdt() public {
+        uint256 id = _acceptedInvoice(client, 10_000e6, 30 days);
+        _fund(id); // 7,000 out in an advance, 93,000 liquid, the LP's 100,000 position intact
+        uint256 shares = tally.shareBalance(lp);
+        vm.startPrank(lp);
+        vm.expectRevert("TALLY_INSUFFICIENT_LIQUIDITY");
+        tally.withdraw(shares);
+        uint256 got = tally.withdraw(shares / 2);
+        vm.stopPrank();
+        assertEq(got, 50_000e6);
+    }
+
     // ------------------------------------------------------------------ circuit governance
     function test_AdapterSwapIsTimelockedOnceLpsAreIn() public {
         PureBooleanCreditPolicy standIn = new PureBooleanCreditPolicy();
@@ -265,5 +391,63 @@ contract TallyProtocolTest is Test {
         vm.expectRevert("TALLY_CIRCUIT_FROZEN");
         tally.setCircuitAdapter(address(standIn));
         vm.stopPrank();
+    }
+
+    function test_AdapterSwapIsInstantBeforeDepositsAndCanBeCancelled() public {
+        PureBooleanCreditPolicy standIn = new PureBooleanCreditPolicy();
+        TallyProtocol fresh = _vault(0);
+        vm.prank(owner);
+        fresh.setCircuitAdapter(address(standIn));
+        assertEq(address(fresh.circuitAdapter()), address(standIn)); // no LPs yet: at once
+
+        vm.startPrank(owner);
+        tally.setCircuitAdapter(address(standIn));
+        tally.cancelCircuitAdapter();
+        vm.warp(block.timestamp + 7 days);
+        vm.expectRevert("TALLY_NO_PENDING_ADAPTER");
+        tally.executeCircuitAdapter();
+        vm.stopPrank();
+        assertEq(address(tally.circuitAdapter()), address(adapter));
+
+        vm.prank(lp);
+        vm.expectRevert("TALLY_NOT_OWNER");
+        tally.setCircuitAdapter(address(standIn));
+    }
+
+    // ------------------------------------------------------------------ share accounting (fuzzed)
+    function testFuzz_DepositThenWithdrawNeverProfits(uint256 amount) public {
+        uint256 id = _acceptedInvoice(client, 1_000e6, 30 days);
+        _fund(id);
+        _settle(id); // fee in the vault: share price above 1
+        amount = bound(amount, 1e6, 1_000_000e6);
+        address a = address(0x4444);
+        usdt.mint(a, amount);
+        vm.startPrank(a);
+        usdt.approve(address(tally), amount);
+        uint256 back = tally.withdraw(tally.deposit(amount));
+        vm.stopPrank();
+        assertLe(back, amount);
+    }
+
+    function testFuzz_FirstDepositorCannotStealFromTheNext(uint256 donation) public {
+        donation = bound(donation, 1, 1_000_000e6);
+        TallyProtocol fresh = _vault(0);
+        address attacker = address(0x4444);
+        address victim = address(0x5555);
+        usdt.mint(attacker, donation + 1);
+        usdt.mint(victim, 1_000e6);
+
+        vm.startPrank(attacker);
+        usdt.approve(address(fresh), 1);
+        fresh.deposit(1);
+        usdt.transfer(address(fresh), donation); // raises the share price without minting shares
+        vm.stopPrank();
+
+        vm.startPrank(victim);
+        usdt.approve(address(fresh), 1_000e6);
+        uint256 shares = fresh.deposit(1_000e6);
+        vm.stopPrank();
+        // the 1e6 virtual offset leaves the victim at most one share of rounding, worth about donation / 1e6
+        assertGe(fresh.convertToAssets(shares), 1_000e6 - donation / 1e6 - 2);
     }
 }

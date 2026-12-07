@@ -5,7 +5,6 @@ import { Addr, BITS, BitStrip, Field, HISTORY_BUCKETS, inputValue, VerdictBand, 
 import { chain } from '../lib/config';
 import { fmtDate, fmtUsdt, isAddress40, parseUsdt, sameAddr } from '../lib/format';
 import { evaluatePolicy, readClientProfile, type ClientProfile, type Policy, type Snapshot } from '../lib/tally';
-import { Pixel } from '../art';
 
 const ALL_SAFETY_BITS = 0b111111;
 
@@ -15,7 +14,7 @@ export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; sna
       <>
         <div class="page-head">
           <h1>
-            <Pixel text="Credit policy" />
+            Credit policy
           </h1>
         </div>
         <div class="panel">
@@ -31,7 +30,7 @@ export function PolicyView({ shell, snap, policy, actions }: { shell: Shell; sna
       <div class="page-head">
         <div>
           <h1>
-            <Pixel text="Credit policy" />
+            Credit policy
           </h1>
           <p class="sub prose">
             The vault measures eleven facts about an invoice and its client. {policy.live ? 'A TapeOut circuit' : 'The policy contract'} turns them into a verdict and an

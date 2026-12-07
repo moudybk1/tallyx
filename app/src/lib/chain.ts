@@ -89,6 +89,11 @@ export async function sendTx(account: Address, call: Call, stage: Stage, beforeS
   stage('Waiting for the network to confirm');
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success') throw new Error('The transaction was included but reverted.');
+  // A load-balanced public RPC can answer the next read from a node a block behind the receipt, and the page would
+  // show the state from before the transaction (a new invoice "not on this vault"). Wait until the RPC has the block.
+  // ponytail: one node reaching the block does not prove the next read lands on it; the 12 s refresh catches the rest.
+  stage('Waiting for the network to update');
+  for (let i = 0; i < 8 && (await publicClient.getBlockNumber({ cacheTime: 0 })) < receipt.blockNumber; i++) await sleep(750);
   return receipt;
 }
 

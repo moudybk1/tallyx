@@ -2,14 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getAddress, parseEventLogs, type Address, type Hex } from 'viem';
 import { APP_CONFIG, chain, explorerUrl, IS_XLAYER, isConfigured } from './lib/config';
 import { connectedAccount, connectWallet, ensureAllowance, injectedProvider, publicClient, sendTx, type Stage } from './lib/chain';
-import { readDetail, readPolicy, readSnapshot, tally, usdt, type Detail, type Invoice, type Policy, type Snapshot } from './lib/tally';
+import { readDetail, readPolicy, readSnapshot, ST, tally, usdt, type Detail, type Invoice, type Policy, type Snapshot } from './lib/tally';
 import { encryptInvoiceFile, parseHashFragment } from './lib/crypto';
 import { deliverHandoff, packHandoff, rememberKey, type Handoff } from './lib/storage';
 import { explain } from './lib/errors';
-import { fmtPct, fmtSharePrice, fmtUsdt, shortAddr } from './lib/format';
+import { fmtDate, fmtPct, fmtSharePrice, fmtUsdt, shortAddr } from './lib/format';
 import { TALLY_ABI } from './lib/abi';
-import { Chip, Pixel, Star } from './art';
-import { TallyMark, type Tone } from './components';
+import { Board, Star, type Sheet } from './art';
+import { invoiceState, TallyMark, TIER_PCT, type Tone } from './components';
 import { Ledger } from './views/Ledger';
 import { InvoiceView } from './views/InvoiceView';
 import { Register } from './views/Register';
@@ -51,6 +51,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<number | null>(start.invoiceId);
   const [linkKey, setLinkKey] = useState(start);
   const [account, setAccount] = useState<Address | null>(null);
+  const [walletKnown, setWalletKnown] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [policy, setPolicy] = useState<Policy | null>(null);
@@ -98,7 +99,9 @@ export function App() {
 
   useEffect(() => {
     refreshPolicy();
-    connectedAccount().then((a) => a && setAccount(a));
+    connectedAccount()
+      .then((a) => a && setAccount(a))
+      .finally(() => setWalletKnown(true)); // until then the wallet button stays plain, not lit as "connect"
 
     const tick = () => document.visibilityState === 'visible' && refresh();
     const timer = setInterval(tick, REFRESH_MS);
@@ -109,7 +112,7 @@ export function App() {
       if (!parsed.invoiceId) return;
       setLinkKey(parsed);
       setSelectedId(parsed.invoiceId);
-      setView('invoice');
+      show('invoice', 'top');
     };
     window.addEventListener('hashchange', onHash);
 
@@ -126,14 +129,55 @@ export function App() {
   }, []);
 
   // ------------------------------------------------------------------ navigation
-  const go = (v: View) => {
+  /** Changes page, then lands at the top, or on the invoice card when going back to the list. */
+  const show = (v: View, where: 'top' | 'card') => {
     setView(v);
-    window.scrollTo(0, 0);
+    requestAnimationFrame(() => {
+      if (where === 'card') document.getElementById('invoices')?.scrollIntoView({ behavior: 'instant' as ScrollBehavior });
+      else window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    });
   };
+  const go = (v: View) => show(v, v === 'ledger' && view !== 'ledger' ? 'card' : 'top');
   const open = (id: number) => {
     if (id !== selectedId) setDetail(null);
     setSelectedId(id);
     go('invoice');
+  };
+
+  // the scene in view on the home page, for the index down the right edge
+  const home = view === 'ledger' && isConfigured();
+  const [scene, setScene] = useState(0);
+  useEffect(() => {
+    if (!home) return;
+    const onScroll = () => {
+      let i = 0;
+      document.querySelectorAll('[data-scene]').forEach((el, k) => {
+        if (el.getBoundingClientRect().top <= window.innerHeight * 0.45) i = k;
+      });
+      setScene(i);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    // each scene's words rise in once, as it arrives (styles.css)
+    const seen = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && (e.target.setAttribute('data-in', ''), seen.unobserve(e.target))),
+      { threshold: 0.2 },
+    );
+    document.querySelectorAll('.scene').forEach((el) => seen.observe(el));
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      seen.disconnect();
+    };
+  }, [home]);
+  const menu = useRef<HTMLDialogElement>(null);
+  /** An in-page link that scrolls to its section without touching the hash, which payment links use. */
+  const jump = (id: string) => (e: MouseEvent) => {
+    e.preventDefault();
+    document.getElementById(id)?.scrollIntoView();
+  };
+  const menuGo = (v: View) => {
+    menu.current?.close();
+    show(v, v === 'ledger' ? 'card' : 'top');
   };
 
   // ------------------------------------------------------------------ writes
@@ -284,143 +328,187 @@ export function App() {
   // ------------------------------------------------------------------ render
   const shell: Shell = { account, busy, connect, open, go };
   const selected = snap?.invoices.find((i) => Number(i.id) === selectedId);
-  const nav: [View, string][] = [
+  const pages: [View, string][] = [
     ['ledger', 'Invoices'],
+    ['new', 'New invoice'],
     ['vault', 'Vault'],
-    ['policy', 'Policy'],
+    ['policy', 'Credit policy'],
   ];
   const txUrl = notice?.tx ? explorerUrl('tx', notice.tx) : null;
+  const live = policy?.live !== false;
+  const faucet = (inMenu: boolean) =>
+    APP_CONFIG.enableFaucet &&
+    account && (
+      <button
+        class="tag"
+        disabled={!!busy}
+        onClick={() => {
+          if (inMenu) menu.current?.close(); // so its progress and result are seen
+          actions.faucet();
+        }}
+      >
+        Get demo USDT
+      </button>
+    );
 
   return (
     <>
-      <header class="topbar">
-        <div class="topbar-in">
-          <button class="brand" onClick={() => go('ledger')} aria-label="Tally, all invoices">
-            <TallyMark />
-            Tally
+      <header class="bar">
+        <button class="brand" onClick={() => show('ledger', 'top')} aria-label="Tally, home">
+          <TallyMark />
+          Tally
+        </button>
+        <div class="bar-right">
+          <span class="hide-narrow">{faucet(false)}</span>
+          <button class={`tag wallet ${account || !walletKnown ? '' : 'lit'}`} onClick={connect} title={account ?? undefined}>
+            {account ? (
+              <>
+                <span class="num">{shortAddr(account)}</span>
+                {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
+              </>
+            ) : (
+              'Connect wallet'
+            )}
           </button>
-          <nav class="nav" aria-label="Sections">
-            {nav.map(([v, label]) => (
-              <button key={v} aria-current={view === v || (v === 'ledger' && (view === 'invoice' || view === 'new')) ? 'page' : undefined} onClick={() => go(v)}>
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div class="topbar-right">
-            {policy && (
-              <span class="source">
-                {chain.name} ·{' '}
-                {policy.live ? (
-                  <span>
-                    circuit <span class="num">#{String(policy.circuitId)}</span>
-                  </span>
-                ) : (
-                  'stand-in policy'
-                )}
-              </span>
-            )}
-            {APP_CONFIG.enableFaucet && account && (
-              <button class="btn small" onClick={actions.faucet} disabled={!!busy}>
-                Get demo USDT
-              </button>
-            )}
-            <button class={`btn small wallet ${account ? '' : 'primary'}`} onClick={connect} title={account ?? undefined}>
-              {account ? (
-                <>
-                  <span class="num">{shortAddr(account)}</span>
-                  {snap?.wallet && <span class="num quiet">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
-                </>
-              ) : (
-                'Connect wallet'
-              )}
-            </button>
-          </div>
+          <button class="tag" onClick={() => menu.current?.showModal()} aria-haspopup="dialog">
+            Menu
+          </button>
         </div>
       </header>
 
-      {view === 'ledger' && isConfigured() && (
-        <section class="hero">
-          <Chip />
-          <div class="hero-in">
+      <dialog class="menu" ref={menu} aria-label="Menu">
+        <div class="bar">
+          <span class="brand">
+            <TallyMark />
+            Tally
+          </span>
+          <div class="bar-right">
+            <button class="tag" onClick={() => menu.current?.close()}>
+              Close
+            </button>
+          </div>
+        </div>
+        <nav aria-label="Pages">
+          {pages.map(([v, label]) => (
+            <button key={v} onClick={() => menuGo(v)} aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <div class="menu-foot">
+          {policy && (
+            <p>
+              {chain.name}, {policy.live ? <>credit policy on TapeOut circuit <span class="num">#{String(policy.circuitId)}</span></> : 'credit policy on a stand-in contract'}
+            </p>
+          )}
+          {faucet(true)}
+        </div>
+      </dialog>
+
+      <Board home={home} sheet={snap ? sheetOf(snap) : null} />
+
+      {home && (
+        <>
+          <nav class="chapters" aria-label="Scenes on this page">
+            {CHAPTERS.map(([id, name], i) => (
+              <a key={id} href={`#${id}`} onClick={jump(id)} aria-current={scene === i ? 'step' : undefined} aria-label={name}>
+                {scene === i ? name : String(i + 1).padStart(2, '0')}
+              </a>
+            ))}
+          </nav>
+
+          <section class="scene hero" id="start" data-scene>
             <h1 class="headline">
-              <Pixel text="Advancing" serif /> <Pixel text="invoices" />
-              <br /> <Pixel text="by a circuit" />
-              <Star />
+              <span class="l1">
+                <span class="thin">Advancing</span> invoices
+              </span>{' '}
+              <span class="l2">
+                by a circuit
+                <Star />
+              </span>
             </h1>
-            <div class="hero-copy">
+            <div class="copy at-right">
               <h2>This is Tally</h2>
               <p>
-                A supplier registers an invoice and the client accepts it on chain. A 94-gate circuit{policy && !policy.live ? ' policy' : ' taped out on TapeOut'} then decides
-                whether the vault advances 70, 80 or 90% of it.
+                A supplier registers an invoice and the client accepts it on chain. A 94-gate circuit{live ? ' taped out on TapeOut' : ' policy'} then decides whether the
+                vault advances 70, 80 or 90% of it.
               </p>
               <div class="actions">
                 <button class="btn primary" onClick={() => go('new')}>
                   Register an invoice
                 </button>
-                <button class="more" onClick={() => document.querySelector('.card')?.scrollIntoView({ behavior: 'smooth' })}>
-                  Scroll to the invoices…
-                </button>
+                <a class="more" href="#how" onClick={jump('how')}>
+                  Scroll to learn more…
+                </a>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+
+          <section class="scene" id="how" data-scene>
+            <div class="copy at-right">
+              <h2>How an advance is made</h2>
+              <p>The supplier registers the invoice. Its document is encrypted in this browser, and only its fingerprint goes on chain.</p>
+              <p>
+                The client accepts with proof of the same document. The circuit then reads eleven facts about the invoice and the client, and answers: no advance, or 70, 80 or 90% of
+                the face value, paid from the vault at once.
+              </p>
+              <h3>
+                Runs on <Star />
+              </h3>
+              <ul class="marks">
+                <li>X Layer</li>
+                {live && <li>TapeOut</li>}
+                <li>USDT</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="scene" id="the-vault" data-scene>
+            <div class="copy at-right">
+              <h2>The vault</h2>
+              <p>Depositors fund the advances and earn the fee on every one. No more than 85% of the vault is out in advances at any time.</p>
+              <h3>
+                Right now <Star />
+              </h3>
+              <dl class="figures">
+                <div>
+                  <dt>Vault assets, USDT</dt>
+                  <dd>{snap ? fmtUsdt(snap.metrics.tvl) : '–'}</dd>
+                </div>
+                <div>
+                  <dt>Liquid now, USDT</dt>
+                  <dd>{snap ? fmtUsdt(snap.metrics.availLiq) : '–'}</dd>
+                </div>
+                <div>
+                  <dt>Out in advances</dt>
+                  <dd>{snap ? fmtPct(snap.metrics.utilBps) : '–'}</dd>
+                </div>
+                <div>
+                  <dt>Share price</dt>
+                  <dd>{snap ? fmtSharePrice(snap.metrics.sharePrice) : '–'}</dd>
+                </div>
+              </dl>
+              <button class="more" onClick={() => go('vault')}>
+                Deposit or withdraw…
+              </button>
+            </div>
+          </section>
+        </>
       )}
 
-      {snap && (
-        <section class="strip" aria-label="Vault summary">
-          <dl>
-            <div>
-              <dt>Vault assets</dt>
-              <dd class="num">
-                {fmtUsdt(snap.metrics.tvl)} <small>USDT</small>
-              </dd>
-            </div>
-            <div>
-              <dt>Liquid now</dt>
-              <dd class="num">
-                {fmtUsdt(snap.metrics.availLiq)} <small>USDT</small>
-              </dd>
-            </div>
-            <div>
-              <dt>Out in advances</dt>
-              <dd class="num">
-                {fmtPct(snap.metrics.utilBps)} <small>cap 85%</small>
-              </dd>
-            </div>
-            <div>
-              <dt>Share price</dt>
-              <dd class="num">{fmtSharePrice(snap.metrics.sharePrice)}</dd>
-            </div>
-          </dl>
-        </section>
-      )}
-
-      <main class="page">
-        {busy && (
-          <div class="note tone-wait banner" role="status">
-            <span class="progress">{busy}…</span>
-          </div>
-        )}
-        {!busy && notice && (
-          <div class={`note tone-${notice.tone} banner`} role={notice.tone === 'deny' ? 'alert' : 'status'}>
-            <span>
-              {notice.text}{' '}
-              {txUrl && (
-                <a href={txUrl} target="_blank" rel="noreferrer">
-                  View transaction
-                </a>
-              )}
-            </span>
-            <button onClick={() => setNotice(null)}>Dismiss</button>
-          </div>
-        )}
-        {rpcError && (
-          <div class="note tone-deny banner" role="alert">
-            <span>{rpcError}</span>
-          </div>
-        )}
-
+      <main class="page" id="invoices" data-scene={home ? '' : undefined}>
         <div class="card">
+          {isConfigured() && snap && (
+            <div class="doc-head">
+              <span>
+                <TallyMark size={16} />
+                Tally · {chain.name}
+              </span>
+              <span>
+                {docRef(view, selectedId, snap)} · as of {fmtDate(snap.now)}
+              </span>
+            </div>
+          )}
           {!isConfigured() ? (
             <Setup />
           ) : !snap ? (
@@ -450,12 +538,78 @@ export function App() {
         </div>
       </main>
 
+      {/* progress and results stay in view wherever the visitor is on the page */}
+      <div class="notices" aria-live="polite">
+        {busy && (
+          <div class="note tone-wait banner" role="status">
+            <span class="progress">{busy}…</span>
+          </div>
+        )}
+        {!busy && notice && (
+          <div class={`note tone-${notice.tone} banner`} role={notice.tone === 'deny' ? 'alert' : 'status'}>
+            <span>
+              {notice.text}{' '}
+              {txUrl && (
+                <a href={txUrl} target="_blank" rel="noreferrer">
+                  View transaction
+                </a>
+              )}
+            </span>
+            <button onClick={() => setNotice(null)}>Dismiss</button>
+          </div>
+        )}
+        {rpcError && (
+          <div class="note tone-deny banner" role="alert">
+            <span>{rpcError}</span>
+          </div>
+        )}
+      </div>
+
       <footer class="foot">
-        Documents are encrypted in your browser and stay private. Wallets, amounts and due dates are public on {IS_XLAYER ? 'X Layer' : 'chain'}. Not audited.
+        <TallyMark />
+        <p>
+          Documents are encrypted in your browser and stay private. Wallets, amounts and due dates are public on {IS_XLAYER ? 'X Layer' : 'chain'}. Not audited.
+        </p>
       </footer>
     </>
   );
 }
+
+/** The card is set like a document; its header line names what kind, on chain time. */
+function docRef(view: View, id: number | null, snap: Snapshot): string {
+  if (view === 'invoice') return `Invoice no. ${String(id ?? 0).padStart(6, '0')}`;
+  if (view === 'new') return 'New invoice, draft';
+  if (view === 'vault') return 'Vault statement';
+  if (view === 'policy') return 'Credit policy';
+  const n = snap.invoices.length;
+  return `Ledger, ${n} invoice${n === 1 ? '' : 's'}`;
+}
+
+/** The newest invoice on the vault, as the sheet on the board prints it: everything on it is public on chain. */
+function sheetOf(snap: Snapshot): Sheet | null {
+  const inv = snap.invoices.at(-1);
+  if (!inv) return null;
+  const state = invoiceState(inv, snap.now);
+  const advanced = inv.status === ST.FUNDED && state.tone === 'ok';
+  return {
+    no: String(inv.id).padStart(6, '0'),
+    issued: fmtDate(inv.createdAt),
+    due: fmtDate(inv.dueDate),
+    from: shortAddr(inv.supplier),
+    to: shortAddr(inv.client),
+    total: fmtUsdt(inv.faceValue),
+    print: `${inv.docCommitment.slice(0, 10)}…${inv.docCommitment.slice(-6)}`,
+    stamp: advanced ? `${state.label} ${TIER_PCT[inv.advanceTier]}%` : state.label,
+    tone: state.tone === 'ok' || state.tone === 'deny' ? state.tone : 'plain',
+  };
+}
+
+const CHAPTERS: [string, string][] = [
+  ['start', 'start'],
+  ['how', 'how'],
+  ['the-vault', 'vault'],
+  ['invoices', 'invoices'],
+];
 
 function Loading({ failed }: { failed: boolean }) {
   return (
@@ -475,7 +629,7 @@ function Setup() {
     <div class="panel">
       <div class="sec">
         <h1>
-          <Pixel text="No vault address" />
+          No vault address
         </h1>
         <p class="prose" style={{ marginTop: '10px' }}>
           This build does not know where TallyProtocol is deployed. Deploy the contracts, put the address in{' '}

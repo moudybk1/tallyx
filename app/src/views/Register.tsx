@@ -5,7 +5,6 @@ import { Chevron, Field, HISTORY_BUCKETS, inputValue } from '../components';
 import { fmtDate, fmtUsdt, isAddress40, parseUsdt, sameAddr } from '../lib/format';
 import { readClientProfile, type ClientProfile, type Snapshot } from '../lib/tally';
 import { APP_CONFIG } from '../lib/config';
-import { Pixel } from '../art';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MIN_FACE = 10_000_000n; // TallyProtocol: TALLY_MIN_FACE_VALUE_10_USDT
@@ -67,7 +66,7 @@ export function Register({ shell, snap, onSubmit }: { shell: Shell; snap: Snapsh
       </button>
       <div class="page-head">
         <h1>
-          <Pixel text="Register an invoice" />
+          Register an invoice
         </h1>
       </div>
 

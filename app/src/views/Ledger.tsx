@@ -3,7 +3,6 @@ import type { Shell } from '../App';
 import { Addr, invoiceState, State, TIER_PCT } from '../components';
 import { fmtDate, fmtUsdt, relativeDue, sameAddr } from '../lib/format';
 import { ST, type Snapshot } from '../lib/tally';
-import { Pixel } from '../art';
 
 export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
   const [mineOnly, setMineOnly] = useState(false);
@@ -15,7 +14,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
     <>
       <div class="page-head">
         <h1>
-          <Pixel text="Invoices" />
+          Invoices
         </h1>
         <div class="actions" style={{ marginTop: 0 }}>
           {account && all.length > 0 && (

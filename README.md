@@ -116,7 +116,7 @@ permanent.
 
 Verified on a local chain through the real UI: deposit, register (encrypt, file handoff, link), document check, accept,
 dispute, every circuit verdict and tier, draw, on-time and late payment, overdue mark-down, write-off, recovery,
-withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 15 of 15.
+withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 25 of 25, two of them fuzzing the share accounting.
 
 Not run from here: the mainnet tape-out and deployment (they need your key and OKB) and the DeWEB upload.
 
@@ -133,10 +133,14 @@ docs led to a wrong result, the app follows the contract:
   supplier cannot run a page inside the app through a crafted file.
 - The credit-line limit, which the contract enforces but the reference UI never showed, is explained before a draw.
 - Withdrawals can be partial. Withdrawing everything reverts while part of the vault is out in advances.
-- The look is not the "Institutional Clearinghouse" of `docs/07`. It follows the Raven site: a black board with a lit
-  chip, bitmap titles, and the working content on a grey card under an orange bar. The chip and the titles are drawn
-  in the page (titles from the reader's own system fonts), so there are still no font or image files and no external
-  requests for them.
+- The look is not the "Institutional Clearinghouse" of `docs/07`. It follows the Raven site, turned to invoices: a
+  circuit board in perspective behind every page (a canvas drawn in `app/src/art.tsx`) where the newest invoice on
+  the vault lies as a glowing sheet, printed with its real number, dates, parties, total and document fingerprint
+  (its items are encrypted, so they show redacted), and a bus of traces carries it to the credit-policy chip; three
+  stamp blocks stand for the 70, 80 and 90% tiers. The camera glides between those scenes as the home page scrolls.
+  The working content sits on a grey card set like a document: a perforated top edge, a header line on chain time,
+  dotted leaders, and states as rubber stamps. The two fonts (Geist and Geist Mono, OFL, see
+  `app/src/fonts/OFL.txt`) are subset and inlined into the single file, so there are still no external requests.
 - Circuit bits are marked by whether they block the advance, not by whether they are 0. For three inputs 0 is the good
   value, and "already advanced" is not an error on an invoice that is advanced.
 - `optional-phase2-ops` still validates the old V2 file format and was left out.
