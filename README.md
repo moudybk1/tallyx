@@ -241,12 +241,13 @@ cd ../contracts && read -rs KEEPER_PRIVATE_KEY && export KEEPER_PRIVATE_KEY
 while true; do TALLY_PROTOCOL=<TallyProtocol> forge script script/FlagOverdue.s.sol:FlagOverdue --rpc-url xlayer --broadcast; sleep 300; done
 ```
 
-Or let GitHub run it: `.github/workflows/keeper.yml` does the same every 5 minutes (GitHub can start a run a few
-minutes late). In the repository's Settings > Secrets and variables > Actions, add the secret `KEEPER_PRIVATE_KEY` (a
-wallet used only for this, with a little OKB) and the variable `TALLY_PROTOCOL`; optionally a keyed RPC URL as the
-secret `XLAYER_RPC_URL`. Until `TALLY_PROTOCOL` is set the job is skipped. Then press **Run workflow** on the Actions
-tab once and check the log says `Invoices flagged overdue: 0`. GitHub pauses scheduled workflows after 60 days without
-a commit.
+Or let GitHub run it: `.github/workflows/keeper.yml` is scheduled every 5 minutes. GitHub treats schedules as best
+effort: it can start a run late or skip it when busy, especially on a new repository, so before an invoice falls due
+press **Run workflow** on the Actions tab, or keep the loop above running. In the repository's Settings > Secrets and
+variables > Actions, add the secret `KEEPER_PRIVATE_KEY` (a wallet used only for this, with a little OKB) and the
+variable `TALLY_PROTOCOL`; optionally a keyed RPC URL as the secret `XLAYER_RPC_URL`. Until `TALLY_PROTOCOL` is set
+the job is skipped. Then press **Run workflow** on the Actions tab once and check the log says `Invoices flagged
+overdue: 0`. GitHub pauses scheduled workflows after 60 days without a commit.
 
 Circuit and admin, from `contracts/` with the deployer key exported:
 
@@ -293,7 +294,7 @@ reference on all 2,048 inputs. The source of all three contracts is verified on 
 and the runtime bytecode.
 
 Done on X Layer mainnet on 7–8 Dec 2026 with these scripts: the tape-out (circuit #14 on TapeFun) and the deploy
-(addresses at the top), the keeper workflow (its first run flagged nothing, as it should), the page on GitHub Pages
+(addresses at the top), the keeper workflow (run from the Actions tab; nothing was late, so it flagged nothing), the page on GitHub Pages
 and on DeWEB, and the demo seed: 22 transactions of `script/SeedVault.s.sol`, in which a 10,000 USDT deposit funded
 three 400 USDT invoices that were advanced and repaid on time while the client's tier rose from 70% to 80%, then 90%
 for the two invoices left open. The DeWEB copy went up through the free DeWEB
