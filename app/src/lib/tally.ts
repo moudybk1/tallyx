@@ -1,7 +1,7 @@
 // Every read the app makes. Calls are awaited one after another on purpose: the public X Layer RPC answers
 // HTTP 403 to bursts of parallel requests (docs/09).
-import type { Address, ReadContractReturnType } from 'viem';
-import { APP_CONFIG } from './config';
+import { getAbiItem, type Address, type Hex, type ReadContractReturnType } from 'viem';
+import { APP_CONFIG, IS_XLAYER } from './config';
 import { ADAPTER_ABI, ERC20_ABI, TALLY_ABI } from './abi';
 import { publicClient } from './chain';
 
@@ -16,6 +16,7 @@ export const ST = { NONE: 0, CREATED: 1, ACCEPTED: 2, FUNDED: 3, SETTLED: 4, DIS
 
 export type Snapshot = {
   now: bigint; // timestamp of the latest block: all due-date arithmetic uses chain time, not the PC clock
+  head: bigint; // that block's number
   metrics: Metrics;
   invoices: Invoice[];
   wallet: { usdt: bigint; shares: bigint; shareValue: bigint } | null;
@@ -26,7 +27,8 @@ const MAX_INVOICES = 500n;
 
 /** `wanted`: an invoice the page is showing, read on its own if it is older than the newest 500. */
 export async function readSnapshot(account: Address | null, wanted: number | null = null): Promise<Snapshot> {
-  const now = (await publicClient.getBlock()).timestamp;
+  const latest = await publicClient.getBlock();
+  const now = latest.timestamp;
   const metrics = await publicClient.readContract({ ...tally, functionName: 'getVaultMetrics' });
 
   // Limitation: reads the newest 500 invoices straight from the contract on every refresh. Past that, move the
@@ -48,7 +50,57 @@ export async function readSnapshot(account: Address | null, wanted: number | nul
       shares > 0n ? await publicClient.readContract({ ...tally, functionName: 'convertToAssets', args: [shares] }) : 0n;
     wallet = { usdt: balance, shares, shareValue };
   }
-  return { now, metrics, invoices, wallet };
+  return { now, head: latest.number, metrics, invoices, wallet };
+}
+
+export type InvoiceTx = { hash: Hex; step: 'registered' | 'advanced' | 'paid' };
+
+/** The transaction of an invoice's latest recorded step: its payment, else its advance, else its registration.
+ *  The public RPCs answer log queries over 100 blocks at most, so a scan from the deploy is out. The contract keeps
+ *  each step's time and X Layer makes one block a second, so the step's block is the head less the seconds since:
+ *  one query over the 100 blocks around it finds the hash, and a second, re-aimed by the block found there, covers
+ *  any drift. A hash never changes, so it is kept in this browser. */
+export async function invoiceTx(inv: Invoice, head: bigint, now: bigint): Promise<InvoiceTx | null> {
+  const [step, name, at]: [InvoiceTx['step'], 'InvoiceSettled' | 'AdvanceFunded' | 'InvoiceCreated', bigint] =
+    inv.settledAt > 0n ? ['paid', 'InvoiceSettled', inv.settledAt]
+    : inv.fundedAt > 0n ? ['advanced', 'AdvanceFunded', inv.fundedAt]
+    : ['registered', 'InvoiceCreated', inv.createdAt];
+  const key = `tally_tx_${tally.address}_${inv.id}_${step}`.toLowerCase();
+  const kept = stored(key);
+  if (kept) return { hash: kept as Hex, step };
+
+  const event = getAbiItem({ abi: TALLY_ABI, name });
+  const find = async (around: bigint) => {
+    const range = IS_XLAYER
+      ? { fromBlock: around > 50n ? around - 50n : 0n, toBlock: around + 49n < head ? around + 49n : head }
+      : { fromBlock: 0n, toBlock: head }; // a local chain has no range limit, and its blocks keep no pace
+    const logs = await publicClient.getLogs({ address: tally.address, event, args: { id: inv.id }, ...range } as any);
+    return (logs.at(-1) as { transactionHash?: Hex } | undefined)?.transactionHash;
+  };
+  let block = head - (now - at);
+  let hash = await find(block);
+  if (!hash && IS_XLAYER) {
+    block -= (await publicClient.getBlock({ blockNumber: block })).timestamp - at;
+    hash = await find(block);
+  }
+  if (!hash) return null;
+  store(key, hash);
+  return { hash, step };
+}
+
+function stored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null; // storage can be unavailable in a sandboxed frame
+  }
+}
+function store(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* see stored() */
+  }
 }
 
 export type ClientProfile = {

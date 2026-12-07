@@ -1,14 +1,36 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import type { Shell } from '../App';
 import { Addr, invoiceState, State, TIER_PCT } from '../components';
-import { fmtDate, fmtUsdt, relativeDue, sameAddr } from '../lib/format';
-import { ST, type Snapshot } from '../lib/tally';
+import { explorerUrl } from '../lib/config';
+import { fmtDate, fmtUsdt, relativeDue, sameAddr, shortAddr } from '../lib/format';
+import { invoiceTx, ST, type Invoice, type InvoiceTx, type Snapshot } from '../lib/tally';
+
+/** A row's transaction changes with its step, so it is looked up per step. */
+const txKey = (inv: Invoice) => `${inv.id}:${inv.fundedAt}:${inv.settledAt}`;
 
 export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
   const [mineOnly, setMineOnly] = useState(false);
   const { account } = shell;
   const all = [...snap.invoices].reverse(); // newest first
   const rows = mineOnly && account ? all.filter((i) => sameAddr(i.supplier, account) || sameAddr(i.client, account)) : all;
+
+  // each row's latest transaction, looked up one row at a time (the public RPC refuses bursts), newest first
+  const [txs, setTxs] = useState<Record<string, InvoiceTx | null>>({});
+  const pending = rows.filter((inv) => !(txKey(inv) in txs)).map(txKey).join(',');
+  useEffect(() => {
+    let stale = false;
+    (async () => {
+      for (const inv of rows) {
+        if (stale) return;
+        if (txKey(inv) in txs) continue;
+        const tx = await invoiceTx(inv, snap.head, snap.now).catch(() => null);
+        if (!stale) setTxs((t) => ({ ...t, [txKey(inv)]: tx }));
+      }
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [pending]);
 
   return (
     <>
@@ -58,8 +80,9 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                   <th class="r">Face value</th>
                   <th class="r">Advance</th>
                   <th>Due</th>
-                  <th class="hide-narrow">Supplier</th>
+                  <th class="hide-narrow hide-mid">Supplier</th>
                   <th class="hide-narrow">Client</th>
+                  <th>Transaction</th>
                 </tr>
               </thead>
               <tbody>
@@ -91,11 +114,14 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                       <td>
                         {fmtDate(inv.dueDate)} {open && <small>{relativeDue(inv.dueDate, snap.now)}</small>}
                       </td>
-                      <td class="hide-narrow">
+                      <td class="hide-narrow hide-mid">
                         <Addr value={inv.supplier} account={account} />
                       </td>
                       <td class="hide-narrow">
                         <Addr value={inv.client} account={account} />
+                      </td>
+                      <td>
+                        <TxCell tx={txs[txKey(inv)]} />
                       </td>
                     </tr>
                   );
@@ -106,5 +132,24 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
         )}
       </div>
     </>
+  );
+}
+
+/** The hash of a row's latest step, linked to the explorer, with the step it records. */
+function TxCell({ tx }: { tx: InvoiceTx | null | undefined }) {
+  if (tx === undefined) return <span class="quiet">…</span>;
+  if (tx === null) return <span class="quiet">not found</span>;
+  const url = explorerUrl('tx', tx.hash);
+  return (
+    <span title={tx.hash}>
+      {url ? (
+        <a class="num" href={url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+          {shortAddr(tx.hash)}
+        </a>
+      ) : (
+        <span class="num">{shortAddr(tx.hash)}</span>
+      )}{' '}
+      <small>{tx.step}</small>
+    </span>
   );
 }

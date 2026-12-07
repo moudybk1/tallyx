@@ -10,7 +10,7 @@ import {
   type TransactionReceipt,
   type Transport,
 } from 'viem';
-import { getBlock, getBlockNumber, readContract, simulateContract, waitForTransactionReceipt, writeContract } from 'viem/actions';
+import { getBlock, getBlockNumber, getLogs, readContract, simulateContract, waitForTransactionReceipt, writeContract } from 'viem/actions';
 import { APP_CONFIG, chain, RPC_URLS, WALLET_RPC_URLS } from './config';
 import { ERC20_ABI } from './abi';
 
@@ -37,6 +37,7 @@ const bound = <K extends keyof Actions>(action: (c: typeof client, p?: any) => u
 export const publicClient = {
   getBlock: bound<'getBlock'>(getBlock),
   getBlockNumber: bound<'getBlockNumber'>(getBlockNumber),
+  getLogs: bound<'getLogs'>(getLogs),
   readContract: bound<'readContract'>(readContract),
   simulateContract: bound<'simulateContract'>(simulateContract),
   waitForTransactionReceipt: bound<'waitForTransactionReceipt'>(waitForTransactionReceipt),

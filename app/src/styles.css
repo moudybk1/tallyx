@@ -307,9 +307,11 @@ main.page:focus { outline: none; } /* focused on page change for screen readers,
 /* ------------------------------------------------------------------ tables */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; padding: 16px 18px 12px; white-space: nowrap; border-bottom: 1px solid var(--rule-strong); }
-td { padding: 15px 18px; border-bottom: 2px dotted var(--rule); white-space: nowrap; vertical-align: middle; }
+th { text-align: left; padding: 16px 12px 12px; white-space: nowrap; border-bottom: 1px solid var(--rule-strong); }
+td { padding: 15px 12px; border-bottom: 2px dotted var(--rule); white-space: nowrap; vertical-align: middle; }
 tr:last-child > td { border-bottom: 0; }
+th:first-child, td:first-child { padding-left: 18px; }
+th:last-child, td:last-child { padding-right: 18px; }
 th.r, td.r { text-align: right; }
 tbody tr.link { cursor: pointer; transition: background 0.15s; }
 tbody tr.link:hover { background: var(--raise); }
@@ -451,6 +453,10 @@ footer.foot {
 }
 footer.foot svg { flex: none; color: var(--ink); }
 
+/* the ledger keeps its transaction column in view on a laptop; the supplier is on each invoice's page */
+@media (max-width: 1500px) {
+  .hide-mid { display: none; }
+}
 @media (max-width: 1100px) {
   .copy.at-right { margin-right: 0; }
   .copy { width: min(470px, 100%); } /* clears the hero sheet on a landscape tablet */
