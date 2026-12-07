@@ -178,6 +178,8 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
   background: var(--bg); border-right: 1px solid var(--rule);
 }
 .side-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--bar); }
+.side-body { display: contents; } /* beside the content its parts sit straight in the sidebar's column */
+.bar-end { display: none; }
 .side .brand { padding: 0 12px; }
 .logo-mark { display: none; }
 .side-label {
@@ -379,7 +381,7 @@ main.page:focus { outline: none; } /* focused on page change for screen readers,
 .sec { padding: 26px 28px 28px; }
 .sec + .sec { border-top: 1px solid var(--rule); }
 .sec > h2, .sec > h3 { margin-bottom: 14px; }
-.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 14px; }
+.sec-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin-bottom: 14px; }
 .sec-head h2 { margin: 0; }
 .sec.inset { background: var(--raise); }
 
@@ -530,6 +532,15 @@ input[type='checkbox'] { accent-color: var(--accent); width: 16px; height: 16px;
 .bit-table tr.bad td:last-child { font-weight: 600; }
 .bit-table label { display: flex; align-items: center; justify-content: flex-end; gap: 8px; cursor: pointer; }
 .bit-table select { min-height: 34px; padding: 3px 8px; font-size: 13px; width: auto; }
+/* on a phone each input is a grid row, and the history choice (long option names) takes a line of its own */
+@media (max-width: 760px) {
+  .bit-table, .bit-table tbody { display: block; }
+  .bit-table tr { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; border-bottom: 2px dotted var(--rule); }
+  .bit-table tr:last-child { border-bottom: 0; }
+  .bit-table td, .bit-table td:first-child, .bit-table td:last-child { width: auto; padding: 10px 0; border: 0; }
+  .bit-table .h-row td:last-child { grid-column: 2 / -1; padding-top: 0; text-align: left; }
+  .bit-table .h-row select { width: 100%; }
+}
 
 /* ------------------------------------------------------------------ misc */
 /* the ledger's four figures: one ruled strip, in the table's mono */
@@ -580,6 +591,15 @@ input[type='checkbox'] { accent-color: var(--accent); width: 16px; height: 16px;
 @media (max-width: 760px) {
   .activity li { grid-template-columns: 8px minmax(0, 1fr) auto; }
   .activity .tx { display: none; }
+  /* the ledger on a phone: each invoice a block, its number, state and face value on top, the rest as labelled lines */
+  .ledger thead { display: none; }
+  .ledger tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 12px; padding: 14px 16px; border-bottom: 2px dotted var(--rule); }
+  .ledger tr:last-child { border-bottom: 0; }
+  .ledger td, .ledger td:first-child, .ledger td:last-child { padding: 0; border: 0; }
+  .ledger td:nth-child(1) { font-weight: 600; }
+  .ledger td[data-label] { grid-column: 1 / -1; text-align: right; white-space: normal; }
+  .ledger td[data-label]::before { content: attr(data-label); float: left; margin-top: 4px; font: 500 11px/1.2 var(--mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .ledger td.hide-narrow { display: none; }
 }
 
 /* a chart in a panel: one series in cobalt on a hairline grid, a tooltip on hover or focus, a table for screen readers */
@@ -625,28 +645,40 @@ details[open] > summary { margin-bottom: 14px; }
   .copy { width: min(470px, 100%); } /* clears the hero sheet on a landscape tablet */
   .chapters { display: none; } /* below this the index would sit on the words */
 }
-/* the sidebar folds into a bar across the top: brand and wallet, then the pages as a row of tabs */
+/* a phone or a narrow window: one bar across the top with the logo, the wallet and a menu button; the pages, the vault
+   at a glance and the faucet open as a sheet under the bar */
 @media (max-width: 900px) {
   .app { display: block; }
-  .side {
-    height: auto; overflow: visible; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'brand foot' 'nav nav'; gap: 0 12px;
-    padding: 0 var(--gut); border-right: 0; border-bottom: 1px solid var(--rule);
-  }
-  .side-head { grid-area: brand; }
+  .side { height: auto; overflow: visible; display: block; padding: 0 var(--gut); border-right: 0; border-bottom: 1px solid var(--rule); z-index: 8; }
   .side .brand { padding: 0; }
-  .side-fold, .side-label, .side-vault, .connect svg { display: none; }
-  .side-nav { grid-area: nav; display: flex; gap: 4px; margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut) 10px; overflow-x: auto; scrollbar-width: none; }
-  .side-group { display: contents; }
-  .side-nav button { flex: none; width: auto; min-height: 38px; font-size: 14px; }
-  .side-foot { grid-area: foot; margin: 0; display: flex; justify-content: flex-end; align-items: center; }
-  .side-foot .faucet { width: auto; min-height: 34px; padding: 0 9px; }
-  .connect, .account { width: auto; min-height: 36px; padding: 0 12px; border-radius: 4px; }
-  .account { gap: 8px; padding-left: 8px; }
-  .avatar { width: 20px; height: 20px; }
-  .wallet-text { display: flex; gap: 8px; }
+  .bar-end { display: flex; align-items: center; gap: 8px; }
+  .bar-end .connect, .bar-end .account { width: auto; min-height: 38px; padding: 0 14px; border-radius: 4px; font-size: 14px; }
+  .bar-end .connect svg { display: none; }
+  .bar-end .account { gap: 8px; padding-left: 8px; }
+  .bar-end .avatar { width: 20px; height: 20px; }
+  .burger {
+    display: grid; place-items: center; width: 40px; height: 40px; margin-right: -6px; padding: 0; border: 0; border-radius: 4px;
+    background: none; color: var(--ink); cursor: pointer; transition: background 0.15s;
+  }
+  .burger:hover, .burger[aria-expanded='true'] { background: var(--raise); }
+  .burger svg { width: 22px; height: 22px; }
+  .side-body { display: none; }
+  .side.menu-open .side-body {
+    position: fixed; inset: var(--bar) 0 0; z-index: 8; display: flex; flex-direction: column; gap: 22px;
+    padding: 18px var(--gut) 28px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg);
+    animation: sheet-in 0.22s var(--ease) both;
+  }
+  html:has(.side.menu-open) { overflow: hidden; } /* the page under the sheet stays put */
+  .side-nav { flex: none; gap: 20px; }
+  .side-nav button { min-height: 48px; font-size: 16px; }
+  .side-fold, .side-body .connect, .side-body .account { display: none; }
+  .side-foot { margin-top: auto; }
+  .side-foot .faucet { min-height: 44px; }
   .app ~ .notices { left: var(--edge); }
   h1 { font-size: 24px; }
 }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .side.menu-open .side-body { animation: none; } }
 /* with the sidebar beside it the card is ~250px narrower than the window, so the rail stacks before it gets cramped */
 @media (max-width: 1200px) {
   .cols { grid-template-columns: minmax(0, 1fr); }
@@ -655,11 +687,7 @@ details[open] > summary { margin-bottom: 14px; }
 @media (max-width: 760px) {
   :root { --bar: 58px; }
   .tag { min-height: 34px; }
-  .side-nav svg { display: none; } /* all four pages fit across a phone without the icons */
   .side .brand svg { height: 30px; width: auto; } /* leaves room for the wallet beside it */
-  .side-nav button { padding: 0 8px; }
-  .side-text[data-short] { font-size: 0; }
-  .side-text[data-short]::after { content: attr(data-short); font-size: 14px; }
   .hide-narrow { display: none; }
   .scene { min-height: calc(100svh - var(--bar)); padding-bottom: 48px; }
   .scene.hero { padding-top: 28px; }
@@ -672,6 +700,7 @@ details[open] > summary { margin-bottom: 14px; }
   .figures { justify-content: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px 20px; }
   .page { padding: 20px 12px 56px; }
   .card { padding: 22px 16px 28px; }
+  .doc-head { font-size: 11px; letter-spacing: 0.06em; } /* the card's header line fits one line on a phone */
   .sec { padding: 18px 16px 20px; }
   .pair { grid-template-columns: 1fr; }
   .pair .field + .field { margin-top: 20px; }

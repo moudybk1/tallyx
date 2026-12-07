@@ -50,10 +50,10 @@ const REFRESH_MS = 12_000;
 const IN_APP = 'tally.inApp'; // sessionStorage: a reload inside the app stays in the app
 const FOLDED = 'tally.sideFolded'; // localStorage: the sidebar stays folded across visits
 
-/** The sidebar's pages, in groups; the short name is for the row of tabs on a phone. */
-const SIDE_GROUPS: [string, [Exclude<View, 'home' | 'invoice'>, string, string?][]][] = [
-  ['Factoring', [['ledger', 'Invoices'], ['new', 'New invoice', 'New']]],
-  ['Protocol', [['vault', 'Vault'], ['policy', 'Credit policy', 'Policy']]],
+/** The sidebar's pages, in groups. */
+const SIDE_GROUPS: [string, [Exclude<View, 'home' | 'invoice'>, string][]][] = [
+  ['Factoring', [['ledger', 'Invoices'], ['new', 'New invoice']]],
+  ['Protocol', [['vault', 'Vault'], ['policy', 'Credit policy']]],
   ['Help', [['guide', 'Guide']]],
 ];
 
@@ -173,6 +173,7 @@ export function App() {
   // ------------------------------------------------------------------ navigation
   /** Changes page and lands at its top. */
   const go = (v: View) => {
+    setMenu(false);
     // A reload follows the address bar, so a payment link's #inv= must not outlive the invoice page.
     if (v !== 'invoice' && location.hash) history.replaceState(null, '', location.pathname + location.search);
     setView(v);
@@ -191,6 +192,13 @@ export function App() {
   // the scene in view on the landing page, for the index down the right edge
   const home = view === 'home';
   const [scene, setScene] = useState(0);
+  const [menu, setMenu] = useState(false); // a phone's page menu, under its top bar
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menu]);
   const [folded, setFolded] = useState(() => {
     try {
       return localStorage.getItem(FOLDED) === '1';
@@ -412,6 +420,25 @@ export function App() {
   const txUrl = notice?.tx ? explorerUrl('tx', notice.tx) : null;
   const live = policy?.live !== false;
 
+  /** The wallet button: in full at the sidebar's foot, compact in a phone's top bar. */
+  const walletButton = (compact: boolean) =>
+    account ? (
+      <button class="account" onClick={connect} title={account}>
+        {/* the address's own colour, so a switched account is plain at a glance */}
+        <span class="avatar" style={{ '--h': parseInt(account.slice(2, 5), 16) % 360 }} />
+        <span class="wallet-text">
+          <span class="num">{shortAddr(account)}</span>
+          {!compact && snap?.wallet && <span class="num quiet">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
+        </span>
+      </button>
+    ) : (
+      // plain until the wallet has said whether it is already connected, so it does not flash blue first
+      <button class={`connect ${walletKnown ? '' : 'wait'}`} onClick={connect} aria-label="Connect wallet" title={folded && !compact ? 'Connect wallet' : undefined}>
+        <PageIcon page="wallet" />
+        <span class="wallet-text">{compact ? 'Connect' : 'Connect wallet'}</span>
+      </button>
+    );
+
   return (
     <>
       <Board home={home} sheet={snap ? sheetOf(snap) : null} />
@@ -551,7 +578,7 @@ export function App() {
         </>
       ) : (
         <div class={`app ${folded ? 'side-folded' : ''}`}>
-          <aside class={`side ${folded ? 'folded' : ''}`}>
+          <aside class={`side ${folded ? 'folded' : ''} ${menu ? 'menu-open' : ''}`}>
             <div class="side-head">
               <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
                 {/* both drawn: the folded rail shows the mark, a phone always the full logo (styles.css) */}
@@ -562,87 +589,80 @@ export function App() {
                   <TallyMark size={30} />
                 </span>
               </button>
+              {/* a phone's top bar: the wallet, and the button that opens the pages */}
+              <div class="bar-end">
+                {walletButton(true)}
+                <button class="burger" onClick={() => setMenu(!menu)} aria-expanded={menu} aria-controls="app-menu" aria-label={menu ? 'Close the menu' : 'Open the menu'}>
+                  <PageIcon page={menu ? 'close' : 'menu'} />
+                </button>
+              </div>
             </div>
-            <nav class="side-nav" aria-label="Pages">
-              {SIDE_GROUPS.map(([group, items]) => (
-                <div class="side-group" key={group}>
-                  <p class="side-label">{group}</p>
-                  {items.map(([v, label, short]) => (
-                    <button
-                      key={v}
-                      onClick={() => go(v)}
-                      title={folded ? label : undefined}
-                      aria-label={label}
-                      aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}
-                    >
-                      <PageIcon page={v} />
-                      <span class="side-text" data-short={short}>
-                        {label}
-                      </span>
-                      {v === 'ledger' && snap && <span class="num count">{snap.invoices.length}</span>}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </nav>
-            {snap && (
-              <section class="side-vault" aria-label="The vault right now">
-                <p class="side-label">Vault now</p>
-                <dl>
-                  <div>
-                    <dt>Liquid</dt>
-                    <dd class="num">{fmtUsdt(snap.metrics.availLiq)}</dd>
+            {/* beside the content on a wide screen; on a phone, the sheet the menu button opens */}
+            <div class="side-body" id="app-menu">
+              <nav class="side-nav" aria-label="Pages">
+                {SIDE_GROUPS.map(([group, items]) => (
+                  <div class="side-group" key={group}>
+                    <p class="side-label">{group}</p>
+                    {items.map(([v, label]) => (
+                      <button
+                        key={v}
+                        onClick={() => go(v)}
+                        title={folded ? label : undefined}
+                        aria-label={label}
+                        aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}
+                      >
+                        <PageIcon page={v} />
+                        <span class="side-text">{label}</span>
+                        {v === 'ledger' && snap && <span class="num count">{snap.invoices.length}</span>}
+                      </button>
+                    ))}
                   </div>
-                  <div>
-                    <dt>In advances</dt>
-                    <dd class="num">{fmtPct(snap.metrics.utilBps)}</dd>
+                ))}
+              </nav>
+              {snap && (
+                <section class="side-vault" aria-label="The vault right now">
+                  <p class="side-label">Vault now</p>
+                  <dl>
+                    <div>
+                      <dt>Liquid</dt>
+                      <dd class="num">{fmtUsdt(snap.metrics.availLiq)}</dd>
+                    </div>
+                    <div>
+                      <dt>In advances</dt>
+                      <dd class="num">{fmtPct(snap.metrics.utilBps)}</dd>
+                    </div>
+                  </dl>
+                  <div
+                    class="meter"
+                    role="meter"
+                    aria-label="Share of the vault out in advances, against the 85% cap"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={Number(snap.metrics.utilBps) / 100}
+                  >
+                    <i style={{ width: `${Math.min(100, Number(snap.metrics.utilBps) / 100)}%` }} />
+                    <b title="New advances stop at 85%" />
                   </div>
-                </dl>
-                <div
-                  class="meter"
-                  role="meter"
-                  aria-label="Share of the vault out in advances, against the 85% cap"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Number(snap.metrics.utilBps) / 100}
-                >
-                  <i style={{ width: `${Math.min(100, Number(snap.metrics.utilBps) / 100)}%` }} />
-                  <b title="New advances stop at 85%" />
-                </div>
-                <dl>
-                  <div>
-                    <dt>Share price</dt>
-                    <dd class="num">{fmtSharePrice(snap.metrics.sharePrice)}</dd>
-                  </div>
-                </dl>
-              </section>
-            )}
-            <div class="side-foot">
-              <button class="side-fold" onClick={fold} aria-expanded={!folded} aria-label={folded ? 'Expand the sidebar' : 'Collapse the sidebar'} title={folded ? 'Expand the sidebar' : undefined}>
-                <PageIcon page="fold" />
-                <span class="side-text">Collapse</span>
-              </button>
-              {account ? (
-                <button class="account" onClick={connect} title={account}>
-                  {/* the address's own colour, so a switched account is plain at a glance */}
-                  <span class="avatar" style={{ '--h': parseInt(account.slice(2, 5), 16) % 360 }} />
-                  <span class="wallet-text">
-                    <span class="num">{shortAddr(account)}</span>
-                    {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
-                  </span>
-                </button>
-              ) : (
-                // plain until the wallet has said whether it is already connected, so it does not flash blue first
-                <button class={`connect ${walletKnown ? '' : 'wait'}`} onClick={connect} aria-label="Connect wallet" title={folded ? 'Connect wallet' : undefined}>
-                  <PageIcon page="wallet" />
-                  <span class="wallet-text">Connect wallet</span>
-                </button>
+                  <dl>
+                    <div>
+                      <dt>Share price</dt>
+                      <dd class="num">{fmtSharePrice(snap.metrics.sharePrice)}</dd>
+                    </div>
+                  </dl>
+                </section>
               )}
-              {APP_CONFIG.enableFaucet && account && (
-                <button class="tag faucet" disabled={!!busy} onClick={() => actions.faucet()} title="10,000 demo USDT to your wallet">
-                  Get<span class="hide-narrow"> demo</span> USDT
+              <div class="side-foot">
+                <button class="side-fold" onClick={fold} aria-expanded={!folded} aria-label={folded ? 'Expand the sidebar' : 'Collapse the sidebar'} title={folded ? 'Expand the sidebar' : undefined}>
+                  <PageIcon page="fold" />
+                  <span class="side-text">Collapse</span>
                 </button>
-              )}
+                {walletButton(false)}
+                {APP_CONFIG.enableFaucet && account && (
+                  <button class="tag faucet" disabled={!!busy} onClick={() => actions.faucet()} title="10,000 demo USDT to your wallet">
+                    Get demo USDT
+                  </button>
+                )}
+              </div>
             </div>
           </aside>
 

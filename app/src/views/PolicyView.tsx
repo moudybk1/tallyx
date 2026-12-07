@@ -246,7 +246,7 @@ function Explorer({ policy }: { policy: Policy }) {
         <table class="bit-table">
           <tbody>
             {[0, 1, 2, 3, 4, 5].map(check)}
-            <tr>
+            <tr class="h-row">
               <td>H</td>
               <td>
                 <label for="x-h" style={{ justifyContent: 'flex-start' }}>

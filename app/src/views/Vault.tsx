@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { formatUnits } from 'viem';
 import type { Actions, Shell } from '../App';
 import { Field, inputValue } from '../components';
@@ -242,6 +242,15 @@ function lpPaid(inv: Invoice): bigint {
  *  burst of repayments would pile up into one cliff). One series, so no legend: the heading names it. */
 function FeeChart({ repaid }: { repaid: Invoice[] }) {
   const [active, setActive] = useState<number | null>(null);
+  // drawn at the panel's own width, so its labels stay at their real size on a phone
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(640);
+  useEffect(() => {
+    if (!box.current) return;
+    const watch = new ResizeObserver(([e]) => setW(Math.max(280, Math.round(e.contentRect.width))));
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [repaid.length > 0]);
   let total = 0n;
   const points = [
     { inv: null as Invoice | null, fee: 0n, total: 0n },
@@ -250,7 +259,7 @@ function FeeChart({ repaid }: { repaid: Invoice[] }) {
       return { inv, fee, total: (total += fee) };
     }),
   ];
-  const W = 640, H = 220, L = 52, R = 84, T = 18, B = 34;
+  const H = 220, L = 40, R = W < 420 ? 64 : 84, T = 18, B = 34;
   const top = total > 0n ? niceCeil(Number(total) / 1e6) : 1;
   const x = (i: number) => L + ((W - L - R) * i) / Math.max(1, points.length - 1);
   const y = (v: number) => T + (H - T - B) * (1 - v / top);
@@ -272,7 +281,7 @@ function FeeChart({ repaid }: { repaid: Invoice[] }) {
         {repaid.length === 0 ? (
           <p class="prose">No advance has been repaid yet. Each one adds its fee here when the client pays.</p>
         ) : (
-          <div class="chart" onPointerLeave={() => setActive(null)}>
+          <div class="chart" ref={box} onPointerLeave={() => setActive(null)}>
             <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Fees paid to liquidity providers: ${fmtUsdt(total)} USDT after ${plural(repaid.length, 'repaid advance')}.`}>
               <g aria-hidden="true">
                 {ticks.map((t) => (

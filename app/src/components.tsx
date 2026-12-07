@@ -237,6 +237,8 @@ const PAGE_ICONS = {
   guide: 'M3 4.25h4.5c1.4 0 2.5 1.1 2.5 2.5v10c0-.95-.8-1.75-1.75-1.75H3ZM17 4.25h-4.5c-1.4 0-2.5 1.1-2.5 2.5v10c0-.95.8-1.75 1.75-1.75H17Z', // an open book
   wallet: 'M2.75 6.25h14.5v10H2.75ZM17.25 9.25h-3.5v3.5h3.5M4.75 6.25l8.5-3h1v3', // a wallet: its body, the clasp, a card in the top
   fold: 'M9.5 5.5 5 10l4.5 4.5M15 5.5 10.5 10l4.5 4.5', // folds the sidebar; turned around to unfold it
+  menu: 'M3.25 5.75h13.5M3.25 10h13.5M3.25 14.25h13.5', // opens a phone's page menu
+  close: 'M5 5l10 10M15 5 5 15', // and closes it
 };
 
 export function PageIcon({ page }: { page: keyof typeof PAGE_ICONS }) {

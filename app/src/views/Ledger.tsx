@@ -127,7 +127,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
           </div>
         ) : (
           <div class="table-wrap">
-            <table>
+            <table class="ledger">
               <thead>
                 <tr>
                   <th>Invoice</th>
@@ -157,7 +157,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                         <State {...invoiceState(inv, snap.now)} />
                       </td>
                       <td class="r num">{fmtUsdt(inv.faceValue)}</td>
-                      <td class="r num">
+                      <td class="r num" data-label="Advance">
                         {inv.advanceTier ? (
                           <>
                             {fmtUsdt(inv.advanceAmount)} <small>{TIER_PCT[inv.advanceTier]}%</small>
@@ -166,7 +166,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                           <span class="quiet">none</span>
                         )}
                       </td>
-                      <td>
+                      <td data-label="Due">
                         {fmtDate(inv.dueDate)} {open && <small>{relativeDue(inv.dueDate, snap.now)}</small>}
                       </td>
                       <td class="hide-narrow hide-mid">
@@ -175,7 +175,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                       <td class="hide-narrow">
                         <Addr value={inv.client} account={account} />
                       </td>
-                      <td>
+                      <td data-label="Transaction">
                         <TxCell tx={txs[txKey(inv, latestStep(inv))]} />
                       </td>
                     </tr>
