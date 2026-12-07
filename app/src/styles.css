@@ -1,5 +1,5 @@
 /* Tally in Silicon Cobalt (tally-brand-identity-kit). A midnight-slate board in perspective fills the window (art.tsx
-   draws it). The working content sits on a white clearinghouse card under a cobalt bar; panels that act are slate
+   draws it). The working content sits on a paper-grey clearinghouse card under a cobalt bar; panels that act are slate
    screens set into it. 60% slate, 30% cobalt for actions, 10% glacier sky for focus and lit bits. Circuit verdicts
    keep their own green, amber and red, apart from the brand blue. Fonts are bundled (fonts/OFL.txt) and inlined by the
    single-file build, so the page still makes no font requests. */
@@ -27,22 +27,23 @@
   --wait-bg: rgba(133, 77, 14, 0.28); --wait-ink: #FCD34D; --wait-bdr: rgba(252, 211, 77, 0.3);
   --deny-bg: rgba(153, 27, 27, 0.28); --deny-ink: #FCA5A5; --deny-bdr: rgba(252, 165, 165, 0.3);
 }
-/* light (the kit's default): the card */
+/* light (the kit's default): the card, in a soft paper grey rather than white, so it does not glare beside the board;
+   muted text is a step darker than the kit's to keep 4.5:1 on it */
 .card {
   color-scheme: light;
-  --bg: #F8FAFC;
-  --panel: #FFFFFF;
-  --raise: #F1F5F9;
+  --bg: #E4E8EE;
+  --panel: #EEF1F5;
+  --raise: #E2E7EE;
   --ink: #0F172A;
   --stone: #334155;
-  --muted: #64748B;
-  --rule: #E2E8F0;
-  --rule-strong: #CBD5E1;
+  --muted: #56657A;
+  --rule: #D5DBE3;
+  --rule-strong: #BEC7D2;
   --btn-bdr: #64748B;
-  --lit: #2563EB; /* sky fails 3:1 on white, so focus on the card is cobalt */
-  --field: #FFFFFF;
+  --lit: #2563EB; /* sky fails 3:1 on the paper, so focus on the card is cobalt */
+  --field: #F5F7F9;
   --field-bdr: #64748B;
-  --placeholder: #64748B;
+  --placeholder: #56657A;
   --ok-bg: #E9F5EF;   --ok-ink: #0D5C3E;   --ok-bdr: #A7F3D0;
   --wait-bg: #FEF7E6; --wait-ink: #854D0E; --wait-bdr: #FDE68A;
   --deny-bg: #FCEAEA; --deny-ink: #991B1B; --deny-bdr: #FECACA;
@@ -601,7 +602,7 @@ footer.foot svg { flex: none; color: var(--ink); }
 .steps li { counter-increment: step; position: relative; padding-left: 46px; }
 .steps li::before {
   content: counter(step); position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 30px; height: 30px;
-  border: 1px solid var(--rule-strong); border-radius: 2px; font: 600 13px var(--mono); color: var(--accent);
+  border: 1px solid var(--rule-strong); border-radius: 2px; font: 600 13px var(--mono); color: var(--accent-hover);
 }
 .steps h3 { margin-bottom: 6px; font: 600 16px/1.35 var(--sans); letter-spacing: -0.01em; text-transform: none; color: var(--ink); }
 .guide h3.example { margin: 22px 0 6px; }
