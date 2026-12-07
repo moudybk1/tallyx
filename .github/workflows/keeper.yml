@@ -1,0 +1,42 @@
+# The vault's keeper: every 5 minutes it flags each advance that is past due (script/FlagOverdue.s.sol), so its
+# principal leaves the share price before an LP can exit at the old one. It sends nothing when nothing is late.
+#
+# Setup, in the repository's Settings > Secrets and variables > Actions:
+#   secret   KEEPER_PRIVATE_KEY  a wallet used only for this, holding a little OKB for gas
+#   variable TALLY_PROTOCOL      the TallyProtocol address DeployXLayer printed
+#   secret   XLAYER_RPC_URL      optional: a keyed RPC URL (a secret, so it never shows in the logs);
+#                                the public RPC is used when it is not set
+# Until TALLY_PROTOCOL is set the job is skipped, so the schedule does nothing before the deploy.
+name: keeper
+on:
+  schedule:
+    - cron: '*/5 * * * *' # GitHub's shortest interval; a run can start some minutes late when GitHub is busy
+  workflow_dispatch: # "Run workflow" on the Actions tab, to try it at once
+permissions:
+  contents: read
+concurrency:
+  group: keeper # never two keepers at once: they would race for the same nonce
+  cancel-in-progress: false
+
+jobs:
+  flag-overdue:
+    if: vars.TALLY_PROTOCOL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5 # the version the tests were run with, as in ci.yml
+
+      - name: Flag every advance that is past due
+        working-directory: contracts
+        env:
+          TALLY_PROTOCOL: ${{ vars.TALLY_PROTOCOL }}
+          KEEPER_PRIVATE_KEY: ${{ secrets.KEEPER_PRIVATE_KEY }}
+          XLAYER_RPC_URL: ${{ secrets.XLAYER_RPC_URL || 'https://rpc.xlayer.tech' }}
+        run: |
+          if [ -z "$KEEPER_PRIVATE_KEY" ]; then echo "::error::Add the KEEPER_PRIVATE_KEY secret (see the top of keeper.yml)"; exit 1; fi
+          forge script script/FlagOverdue.s.sol:FlagOverdue --rpc-url xlayer --broadcast

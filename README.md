@@ -21,10 +21,10 @@ money is involved: you need OKX Wallet (or another EVM wallet) on X Layer and a 
 |---|---|
 | App | `https://<id>.tapekit.org` |
 | Demo video | `<link>` |
-| TallyProtocol | `0x…` |
-| Policy adapter | `0x…` |
-| Credit policy | TapeOut circuit `#…` on processor `0x39E44DbA62811E87fDe122CA4d6c082568a384D0` (TapeFun) |
-| Demo USDT | `0x…` |
+| TallyProtocol | [`0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E`](https://www.oklink.com/x-layer/evm/address/0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E) |
+| Policy adapter | [`0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d`](https://www.oklink.com/x-layer/evm/address/0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d) |
+| Credit policy | TapeOut circuit `#14` on processor `0x39E44DbA62811E87fDe122CA4d6c082568a384D0` (TapeFun) |
+| Demo USDT | [`0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086`](https://www.oklink.com/x-layer/evm/address/0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086) |
 | Credit line requests | `<Telegram or email>` |
 
 On a phone, open the app link in the browser inside the OKX app. The phone's own browser has no wallet.
@@ -221,6 +221,12 @@ LP can exit at the old one; it sends nothing when nothing is late. Any wallet wi
 cd ../contracts && read -rs KEEPER_PRIVATE_KEY && export KEEPER_PRIVATE_KEY
 while true; do TALLY_PROTOCOL=<TallyProtocol> forge script script/FlagOverdue.s.sol:FlagOverdue --rpc-url xlayer --broadcast; sleep 300; done
 ```
+
+Or let GitHub run it: `.github/workflows/keeper.yml` does the same every 5 minutes (GitHub can start a run a few
+minutes late). In the repository's Settings > Secrets and variables > Actions, add the secret `KEEPER_PRIVATE_KEY` (a
+wallet used only for this, with a little OKB) and the variable `TALLY_PROTOCOL`; optionally a keyed RPC URL as the
+secret `XLAYER_RPC_URL`. Until `TALLY_PROTOCOL` is set the job is skipped. Then press **Run workflow** on the Actions tab once
+and check the log says `Invoices flagged overdue: 0`. GitHub pauses scheduled workflows after 60 days without a commit.
 
 Circuit and admin, from `contracts/` with the deployer key exported:
 

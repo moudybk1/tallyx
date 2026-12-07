@@ -10,7 +10,8 @@ import "../src/MockUSDT.sol";
 /// @notice Deploys Tally on X Layer mainnet (chain 196). TapeOut is not on X Layer testnet.
 ///
 /// Env:
-///   DEPLOYER_PRIVATE_KEY, TREASURY_ADDRESS                     required
+///   TREASURY_ADDRESS                                         required
+///   DEPLOYER_PRIVATE_KEY  or none, to sign in a browser wallet: forge script ... --browser --sender <deployer>
 ///   USDT_ADDRESS        USDT0 is 0x779Ded0c9e1022225f8E0630b35a9b54bE713736; leave empty to deploy MockUSDT
 ///   TAPEOUT_FACTORY     defaults to 0x1f09DAeFA827f02CBb40967cc91b259763760761
 ///   TAPEOUT_CIRCUITS + CREDIT_POLICY_CIRCUIT_ID   set both to bind the live circuit now; else the stand-in is used
@@ -20,7 +21,7 @@ contract DeployXLayer is Script {
     address constant DEFAULT_FACTORY = 0x1f09DAeFA827f02CBb40967cc91b259763760761;
 
     function run() external {
-        uint256 key = vm.envUint("DEPLOYER_PRIVATE_KEY");
+        uint256 key = vm.envOr("DEPLOYER_PRIVATE_KEY", uint256(0));
         address treasury = vm.envAddress("TREASURY_ADDRESS");
         address usdtAddr = vm.envOr("USDT_ADDRESS", address(0));
         address factory = vm.envOr("TAPEOUT_FACTORY", DEFAULT_FACTORY);
@@ -36,7 +37,8 @@ contract DeployXLayer is Script {
             (circuitsAddr == address(0)) == (circuitId == 0), "Set TAPEOUT_CIRCUITS and CREDIT_POLICY_CIRCUIT_ID together"
         );
 
-        vm.startBroadcast(key);
+        if (key != 0) vm.startBroadcast(key);
+        else vm.startBroadcast();
 
         if (usdtAddr == address(0)) {
             usdtAddr = address(new MockUSDT());
@@ -72,14 +74,15 @@ contract SwitchToLiveCircuit is Script {
     address constant DEFAULT_FACTORY = 0x1f09DAeFA827f02CBb40967cc91b259763760761;
 
     function run() external {
-        uint256 key = vm.envUint("DEPLOYER_PRIVATE_KEY");
+        uint256 key = vm.envOr("DEPLOYER_PRIVATE_KEY", uint256(0));
         TallyProtocol protocol = TallyProtocol(vm.envAddress("TALLY_PROTOCOL"));
         address factory = vm.envOr("TAPEOUT_FACTORY", DEFAULT_FACTORY);
         address circuitsAddr = vm.envAddress("TAPEOUT_CIRCUITS");
         uint256 circuitId = vm.envUint("CREDIT_POLICY_CIRCUIT_ID");
         bool skipPin = vm.envOr("SKIP_NETLIST_PIN", false);
 
-        vm.startBroadcast(key);
+        if (key != 0) vm.startBroadcast(key);
+        else vm.startBroadcast();
         bytes32 pin = skipPin ? bytes32(0) : keccak256(CreditPolicyNetlist.NETLIST);
         TapeOutCircuitAdapter live = new TapeOutCircuitAdapter(factory, circuitsAddr, circuitId, pin);
         protocol.setCircuitAdapter(address(live));

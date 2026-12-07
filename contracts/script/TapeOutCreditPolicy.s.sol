@@ -34,8 +34,9 @@ interface ITapeOutTransistors {
 ///      --broadcast --slow   (env: DEPLOYER_PRIVATE_KEY, TAPEOUT_CIRCUITS)
 contract TapeOutCreditPolicy is Script {
     function run() external {
-        uint256 key = vm.envUint("DEPLOYER_PRIVATE_KEY");
-        address me = vm.addr(key);
+        // No key in the env: sign in a browser wallet instead (forge script ... --browser --sender <deployer>)
+        uint256 key = vm.envOr("DEPLOYER_PRIVATE_KEY", uint256(0));
+        address me = key != 0 ? vm.addr(key) : msg.sender;
         ITapeOutCircuitsWrite circuits = ITapeOutCircuitsWrite(vm.envAddress("TAPEOUT_CIRCUITS"));
         ITapeOutTransistors trans = ITapeOutTransistors(circuits.transistors());
 
@@ -62,7 +63,8 @@ contract TapeOutCreditPolicy is Script {
         // Newer processors charge the protocol fee in BEM (raw value around 1e6) and need a BEM approval.
         require(proto == 0 || proto > 1e9, "Processor wants BEM for minting: pick an older public processor");
 
-        vm.startBroadcast(key);
+        if (key != 0) vm.startBroadcast(key);
+        else vm.startBroadcast();
         if (have < gates) {
             uint256 toMint = gates - have;
             trans.mint{value: toMint * price + proto}(nandId, toMint);
