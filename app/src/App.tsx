@@ -562,7 +562,13 @@ export function App() {
           <aside class={`side ${folded ? 'folded' : ''}`}>
             <div class="side-head">
               <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
-                {folded ? <TallyMark size={30} /> : <TallyLogo />}
+                {/* both drawn: the folded rail shows the mark, a phone always the full logo (styles.css) */}
+                <span class="logo-full">
+                  <TallyLogo />
+                </span>
+                <span class="logo-mark">
+                  <TallyMark size={30} />
+                </span>
               </button>
             </div>
             <nav class="side-nav" aria-label="Pages">

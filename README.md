@@ -29,6 +29,7 @@ OKB for gas.
 | Policy adapter | [`0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d`](https://www.oklink.com/x-layer/evm/address/0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d) |
 | Credit policy | TapeOut circuit `#14` on processor `0x39E44DbA62811E87fDe122CA4d6c082568a384D0` (TapeFun) |
 | Demo USDT | [`0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086`](https://www.oklink.com/x-layer/evm/address/0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086) |
+| Verified source | Sourcify, exact match: [TallyProtocol](https://repo.sourcify.dev/196/0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E), [adapter](https://repo.sourcify.dev/196/0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d), [demo USDT](https://repo.sourcify.dev/196/0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086) |
 | Credit line requests | [Open an issue](https://github.com/moudybk1/tallyx/issues/new?title=Credit%20line%20request&body=Wallet%3A%20) with your wallet address |
 
 On a phone, open the app link in the browser inside the OKX app. The phone's own browser has no wallet.
@@ -204,6 +205,9 @@ forge verify-contract <address> src/TallyProtocol.sol:TallyProtocol --guess-cons
   --verifier-url https://www.oklink.com/api/v5/explorer/contract/verify-source-code-plugin/XLAYER
 ```
 
+Sourcify verifies X Layer contracts without an API key: the same command with `--chain 196 --verifier sourcify` in
+place of the three `--verifier` options.
+
 Build the page:
 
 ```bash
@@ -284,7 +288,8 @@ recovery, withdrawals, input validation, narrow screens, and the production sing
 three of them against a fork of X Layer mainnet and two fuzzing the share accounting. The fork test passes against the
 live TapeOut processor on X Layer: the circuit gets the id the tape-out script prints (TapeOut's `nextId()` names the
 newest circuit, so ours is the one after), its netlist matches the pin byte for byte, and its answers match the
-reference on all 2,048 inputs.
+reference on all 2,048 inputs. The source of all three contracts is verified on Sourcify, matching both the creation
+and the runtime bytecode.
 
 Done on X Layer mainnet on 7–8 Dec 2026 with these scripts: the tape-out (circuit #14 on TapeFun) and the deploy
 (addresses at the top), the keeper workflow (its first run flagged nothing, as it should), the page on GitHub Pages

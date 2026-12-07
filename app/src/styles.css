@@ -181,6 +181,7 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 }
 .side-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--bar); }
 .side .brand { padding: 0 12px; }
+.logo-mark { display: none; }
 .side-label {
   margin: 0 0 6px; padding: 0 12px; white-space: nowrap;
   font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: #64748B;
@@ -249,11 +250,25 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 .side-foot .faucet { width: 100%; min-height: 36px; justify-content: center; border-color: var(--rule-strong); color: var(--stone); }
 .side-foot .faucet:hover:not(:disabled) { border-color: var(--ink); }
 
+/* a short window (a laptop with its browser bars): tighter rows, and below 660px no vault panel, so the wallet stays in
+   view without scrolling the sidebar */
+@media (min-width: 901px) and (max-height: 780px) {
+  .side { gap: 12px; }
+  .side-nav { gap: 10px; }
+  .side-nav button { min-height: 34px; }
+  .side-vault { padding-block: 10px 8px; }
+}
+@media (min-width: 901px) and (max-height: 660px) {
+  .side-vault { display: none; }
+}
+
 /* folded: a rail of icons; the page names show as tooltips */
 @media (min-width: 901px) {
   .side.folded { padding: 0 10px 16px; }
   .side.folded .side-head { justify-content: center; }
   .side.folded .brand { padding: 0; }
+  .side.folded .logo-full { display: none; }
+  .side.folded .logo-mark { display: block; }
   .side.folded .side-fold svg { transform: rotate(180deg); }
   .side.folded .side-label, .side.folded .side-text, .side.folded .count, .side.folded .side-vault, .side.folded .faucet, .side.folded .wallet-text { display: none; }
   .side.folded .side-nav { gap: 0; }
