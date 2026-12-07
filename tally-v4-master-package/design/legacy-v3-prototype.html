@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tally — Zero-Backend B2B Invoice Factoring &amp; Real-Yield Clearinghouse (X Layer DeWEB)</title>
+  <style>
+    :root {
+      --bg-ledger: #F7F5F0;
+      --bg-panel: #FFFFFF;
+      --bg-inset: #EDEAE2;
+      --ink-primary: #121312;
+      --ink-secondary: #52524E;
+      --ink-muted: #7E7B72;
+      --border-rule: #D5D1C8;
+      --border-strong: #121312;
+
+      --clear-ok-bg: #E9F5EF; --clear-ok-ink: #0D5C3E; --clear-ok-bdr: #198754;
+      --clear-wait-bg: #FEF7E6; --clear-wait-ink: #854D0E; --clear-wait-bdr: #C48B17;
+      --clear-deny-bg: #FCEAEA; --clear-deny-ink: #991B1B; --clear-deny-bdr: #DC2626;
+
+      --font-serif: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+      --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg-ledger);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .topbar {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-strong);
+      padding: 0 28px;
+      height: 58px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand-group { display: flex; align-items: center; gap: 24px; height: 100%; }
+    .wordmark {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      letter-spacing: 0.3em;
+    }
+    .nav-tabs { display: flex; height: 100%; }
+    .nav-tab {
+      border: none;
+      background: transparent;
+      padding: 0 18px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+    }
+    .nav-tab.active {
+      color: var(--ink-primary);
+      font-weight: 600;
+      border-bottom-color: var(--ink-primary);
+    }
+    .net-pill {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      padding: 6px 12px;
+      border: 1px solid var(--border-rule);
+      background: var(--bg-ledger);
+      color: var(--ink-secondary);
+      letter-spacing: 0.06em;
+    }
+
+    .kpi-strip {
+      max-width: 1180px;
+      margin: 22px auto 0;
+      padding: 0 24px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border-rule);
+      border: 1px solid var(--border-strong);
+    }
+    .kpi-cell { background: var(--bg-panel); padding: 14px 18px; }
+    .kpi-k {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+    }
+    .kpi-v {
+      font-family: var(--font-mono);
+      font-size: 21px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin-top: 4px;
+    }
+    .kpi-v.ok { color: var(--clear-ok-ink); }
+
+    .workspace {
+      max-width: 1180px;
+      margin: 20px auto 48px;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-rule);
+      padding: 22px;
+    }
+    .panel-head {
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border-strong);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .panel-title {
+      font-family: var(--font-serif);
+      font-size: 26px;
+      font-weight: 400;
+      margin: 3px 0 0;
+      line-height: 1.15;
+    }
+    .mono-k {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .span-2 { grid-column: span 2; }
+    label {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-secondary);
+      margin-bottom: 5px;
+    }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border-rule);
+      border-radius: 2px;
+      background: var(--bg-panel);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      color: var(--ink-primary);
+    }
+    input.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    input:focus, select:focus { outline: none; border-color: var(--border-strong); }
+
+    .btn-row { display: flex; gap: 10px; margin-top: 8px; }
+    .btn {
+      flex: 1;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: 2px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--ink-primary); color: var(--bg-panel); border: 1px solid var(--ink-primary); }
+    .btn-primary:hover:not(:disabled) { background: #2A2B29; }
+    .btn-outline { background: transparent; color: var(--ink-primary); border: 1px solid var(--border-strong); }
+    .btn-outline:hover:not(:disabled) { background: var(--bg-inset); }
+    .btn-danger { background: var(--clear-deny-bg); color: var(--clear-deny-ink); border: 1px solid var(--clear-deny-bdr); }
+
+    .log-banner {
+      margin-top: 14px;
+      padding: 13px 14px;
+      border: 1px solid var(--border-rule);
+      background: var(--bg-ledger);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+    }
+    .log-banner.ok { background: var(--clear-ok-bg); border-color: var(--clear-ok-bdr); color: var(--clear-ok-ink); }
+    .log-banner.wait { background: var(--clear-wait-bg); border-color: var(--clear-wait-bdr); color: var(--clear-wait-ink); }
+    .log-banner.deny { background: var(--clear-deny-bg); border-color: var(--clear-deny-bdr); color: var(--clear-deny-ink); }
+
+    .cipher-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-rule);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      word-break: break-all;
+      color: var(--ink-secondary);
+    }
+
+    .circuit-panel {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      position: sticky;
+      top: 16px;
+    }
+    .circuit-top {
+      padding: 14px 18px;
+      background: var(--bg-inset);
+      border-bottom: 1px solid var(--border-strong);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .verdict-band { padding: 14px 18px; border-bottom: 1px solid var(--border-rule); }
+    .verdict-band.ok { background: var(--clear-ok-bg); color: var(--clear-ok-ink); border-bottom-color: var(--clear-ok-bdr); }
+    .verdict-band.wait { background: var(--clear-wait-bg); color: var(--clear-wait-ink); border-bottom-color: var(--clear-wait-bdr); }
+    .verdict-band.deny { background: var(--clear-deny-bg); color: var(--clear-deny-ink); border-bottom-color: var(--clear-deny-bdr); }
+    .verdict-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.07em;
+    }
+    .sq { display: inline-block; width: 8px; height: 8px; background: currentColor; margin-right: 8px; }
+
+    .bit-table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11.5px; }
+    .bit-table td { padding: 9px 18px; border-bottom: 1px solid var(--border-rule); }
+    .bit-flag { text-align: right; font-weight: 700; }
+    .bit-1 { color: var(--clear-ok-ink); }
+    .bit-0 { color: var(--clear-deny-ink); }
+
+    .waterfall-box {
+      padding: 16px 18px;
+      background: var(--bg-ledger);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+    .wf-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      border-bottom: 1px solid var(--border-rule);
+    }
+    .wf-row:last-child { border-bottom: none; font-weight: 700; padding-top: 8px; }
+
+    .hidden { display: none; }
+    @media (max-width: 900px) {
+      .workspace { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: 1fr 1fr; }
+      .topbar { flex-wrap: wrap; height: auto; padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand-group">
+      <span class="wordmark">TALLY</span>
+      <nav class="nav-tabs">
+        <button class="nav-tab active" id="btnTab1" onclick="switchTab(1)">01 · Supplier Desk</button>
+        <button class="nav-tab" id="btnTab2" onclick="switchTab(2)">02 · Client Pay (DeWEB)</button>
+        <button class="nav-tab" id="btnTab3" onclick="switchTab(3)">03 · LP Yield Vault</button>
+      </nav>
+    </div>
+    <div class="net-pill">X LAYER (196) · 0 WEB2 SERVERS · 85% UTIL CAP</div>
+  </header>
+
+  <section class="kpi-strip">
+    <div class="kpi-grid">
+      <div class="kpi-cell">
+        <div class="kpi-k">Vault TVL / Max Deploy (85%)</div>
+        <div class="kpi-v" id="kpiTvl">2,000 / 1,700</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-k">Available Liquidity (15% Floor)</div>
+        <div class="kpi-v" id="kpiAvail">2,000.00</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-k">dUSDT Share Price</div>
+        <div class="kpi-v ok" id="kpiSharePrice">1.000000</div>
+      </div>
+      <div class="kpi-cell">
+        <div class="kpi-k">LP Yield (+Late) / Treasury</div>
+        <div class="kpi-v ok" id="kpiYield">0.00 / 0.00</div>
+      </div>
+    </div>
+  </section>
+
+  <main class="workspace">
+    <div>
+      <!-- TAB 1: SUPPLIER DESK -->
+      <section class="panel" id="tab1">
+        <div class="panel-head">
+          <div>
+            <div class="mono-k">ZERO-BACKEND INVOICE ISSUANCE · TAPERELAY AES-256-GCM</div>
+            <h1 class="panel-title">Supplier Factoring Desk</h1>
+          </div>
+          <span class="mono-k" id="invStatusTag">STATUS: NO ACTIVE INVOICE</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="span-2">
+            <label>Invoice Reference &amp; Confidential Scope (Encrypted Locally Before TapeRelay)</label>
+            <input id="inScope" value="INV-2026-0042 — Smart Contract Audit & Formal Verification (Net-30)" />
+          </div>
+          <div>
+            <label>Payer Client Wallet (X Layer)</label>
+            <input id="inClient" class="mono" value="0x3333...DAO_TREASURY" />
+          </div>
+          <div>
+            <label>Face Value (USDT · Try 2100 to test 85% Util Cap!)</label>
+            <input id="inAmount" class="mono" type="number" value="1000" min="10" step="100" oninput="refreshMonitor()" />
+          </div>
+          <div>
+            <label>Tenor (Days · Tier 1 &lt;=30d: 1.5% · Tier 2 &lt;=60d: 2.8%)</label>
+            <input id="inTenor" class="mono" type="number" value="30" min="1" max="120" oninput="refreshMonitor()" />
+          </div>
+          <div>
+            <label>Supplier Wallet Balance (Demo)</label>
+            <input id="supplierBalView" class="mono" value="0.00 USDT" readonly style="background: var(--bg-ledger);" />
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-top: 16px;">
+          <button class="btn btn-primary" onclick="createConfidentialInvoice()">1. Encrypt (AES-256) → TapeRelay &amp; Mint Invoice</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-outline" onclick="attemptAdvance()">2. Draw 85% Instant Cash (Call UnderwriteGate)</button>
+        </div>
+
+        <div id="supplierBanner" class="log-banner">
+          Try issuing a <strong>$1,000 Net-30 (Tier 1)</strong> or <strong>Net-45 (Tier 2)</strong> invoice—or set Face Value to <strong>$2,100</strong> to test Tally's 85% Utilization Cap blocking on bit b5 (#101).
+        </div>
+        <div id="cipherPreview" class="cipher-box hidden"></div>
+      </section>
+
+      <!-- TAB 2: CLIENT PAYMENT PAGE (AIR-GAPPED DEWEB) -->
+      <section class="panel hidden" id="tab2">
+        <div class="panel-head">
+          <div>
+            <div class="mono-k">AIR-GAPPED X LAYER DEWEB · CRYPTOGRAPHIC DECRYPTION PROOF</div>
+            <h1 class="panel-title">Client Verification &amp; Settlement</h1>
+          </div>
+          <span class="mono-k">0 WEB2 SERVERS</span>
+        </div>
+
+        <div id="clientEmpty" class="log-banner wait">
+          No invoice minted yet. Go to <strong>01 · Supplier Desk</strong> to encrypt and mint a confidential invoice first.
+        </div>
+
+        <div id="clientActive" class="hidden">
+          <div class="log-banner wait" id="decryptProofBox">
+            <strong>DECRYPTION REQUIRED BEFORE APPROVAL:</strong> Tally enforces <code>acceptInvoice(id, confirmedDocSha256)</code> on-chain. Click Step 1 to decrypt the TapeRelay blob locally and compute the matching SHA-256 proof.
+          </div>
+
+          <div class="btn-row" style="margin-top: 12px;">
+            <button class="btn btn-outline" onclick="decryptClientInvoice()">1. Decrypt TapeRelay Blob &amp; Compute SHA-256</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btnApprove" onclick="clientApprove()" disabled>2. Sign Proof-of-Decryption Approval</button>
+            <button class="btn btn-danger" onclick="clientDispute()">Dispute (#111)</button>
+          </div>
+
+          <div class="form-grid" style="margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-rule);">
+            <div>
+              <label>Simulate Settlement Timing (Tests First-Loss Reserve)</label>
+              <select id="settleDaysLate" onchange="refreshMonitor()">
+                <option value="0">On-Time Settlement (0 Days Late)</option>
+                <option value="5">5 Days Overdue (-1.0% From Supplier Reserve → LP)</option>
+                <option value="15">15 Days Overdue (-3.0% From Supplier Reserve → LP)</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:flex-end;">
+              <button class="btn btn-primary" style="background: var(--clear-ok-ink); border-color: var(--clear-ok-ink);" onclick="clientSettle()">3. Settle 100% USDT Waterfall</button>
+            </div>
+          </div>
+
+          <div id="clientBanner" class="log-banner">
+            Awaiting local PDF decryption and client signature on X Layer DeWEB.
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: LP YIELD VAULT -->
+      <section class="panel hidden" id="tab3">
+        <div class="panel-head">
+          <div>
+            <div class="mono-k">ERC-4626 REAL-YIELD VAULT · 15% PERMANENT LIQUIDITY FLOOR</div>
+            <h1 class="panel-title">Liquidity Provider Yield Vault</h1>
+          </div>
+          <span class="mono-k">TIERED 1.5% / 2.8% + LATE FEES</span>
+        </div>
+
+        <div class="form-grid">
+          <div>
+            <label>Your LP Position (dUSDT Value)</label>
+            <input id="lpValueView" class="mono" value="2,000.00 USDT" readonly style="background: var(--bg-ledger);" />
+          </div>
+          <div>
+            <label>Vault Utilization (Hard Cap 85.00%)</label>
+            <input id="lpUtilView" class="mono" value="0.00%" readonly style="background: var(--bg-ledger);" />
+          </div>
+          <div>
+            <label>Deposit / Withdraw Amount (USDT)</label>
+            <input id="lpAmount" class="mono" type="number" value="1000" min="100" step="100" />
+          </div>
+          <div>
+            <label>Tally Treasury Fees Earned (0.5%)</label>
+            <input id="treasuryView" class="mono" value="0.00 USDT" readonly style="background: var(--bg-ledger);" />
+          </div>
+        </div>
+
+        <div class="btn-row" style="margin-top: 16px;">
+          <button class="btn btn-primary" onclick="lpDeposit()">Deposit USDT</button>
+          <button class="btn btn-outline" onclick="lpWithdraw()">Withdraw Available USDT</button>
+        </div>
+
+        <div id="lpBanner" class="log-banner">
+          Pre-seeded LP Vault: 2,000.00 USDT (Max Deployable at 85% Cap = 1,700.00 USDT; 300.00 USDT always liquid). Settle an invoice on-time or 5 days late in Tab 02 to watch real yield raise your Share Price!
+        </div>
+      </section>
+    </div>
+
+    <!-- RIGHT COLUMN: PERSISTENT LIVE 6-BIT UNDERWRITEGATE CIRCUIT MONITOR -->
+    <aside class="circuit-panel">
+      <div class="circuit-top">
+        <strong>UNDERWRITEGATE · CIRCUIT #18</strong>
+        <span id="vectorHex">BITS 000000 (0)</span>
+      </div>
+
+      <div class="verdict-band wait" id="verdictBand">
+        <div class="verdict-row">
+          <span><span class="sq"></span><span id="verdictName">INVALID_UNKNOWN</span></span>
+          <span id="verdictCode">#000</span>
+        </div>
+      </div>
+
+      <table class="bit-table">
+        <tbody>
+          <tr><td>b0 · Invoice Exists (E)</td><td class="bit-flag bit-0" id="bit0">[0]</td></tr>
+          <tr><td>b1 · Clean / Not Overdue (D)</td><td class="bit-flag bit-0" id="bit1">[0]</td></tr>
+          <tr><td>b2 · Not Yet Funded (F)</td><td class="bit-flag bit-0" id="bit2">[0]</td></tr>
+          <tr><td>b3 · Client Accepted w/ PDF Hash (A)</td><td class="bit-flag bit-0" id="bit3">[0]</td></tr>
+          <tr><td>b4 · Tenor &lt;= 60 Days (T)</td><td class="bit-flag bit-0" id="bit4">[0]</td></tr>
+          <tr><td>b5 · Liq OK &amp; Util &lt;= 85% Cap (L)</td><td class="bit-flag bit-0" id="bit5">[0]</td></tr>
+        </tbody>
+      </table>
+
+      <div class="waterfall-box">
+        <div class="mono-k" style="margin-bottom: 8px;" id="tierBanner">TIER 1 (&lt;=30D) WATERFALL PREVIEW</div>
+        <div class="wf-row"><span>85.0% Instant Advance (Supplier)</span><span id="wfAdv">850.00 USDT</span></div>
+        <div class="wf-row"><span id="wfLpLabel">1.5% Base LP Real Yield</span><span id="wfLp">15.00 USDT</span></div>
+        <div class="wf-row"><span>Overdue Penalty (0.2%/d → LP)</span><span id="wfLate">0.00 USDT</span></div>
+        <div class="wf-row"><span>0.5% Clearing Fee (Treasury)</span><span id="wfFee">5.00 USDT</span></div>
+        <div class="wf-row"><span>Net First-Loss Rebate (Supplier)</span><span id="wfReb">130.00 USDT</span></div>
+        <div class="wf-row"><span>100% Client Maturity Payment</span><span id="wfTot">1,000.00 USDT</span></div>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const state = {
+      availableLiq: 2000,
+      deployedPrincipal: 0,
+      totalShares: 2000,
+      lpShares: 2000,
+      lpYieldEarned: 0,
+      treasuryFees: 0,
+      supplierBalance: 0,
+      decryptedSha256: null,
+      invoice: null,
+    };
+
+    const VERDICT_META = {
+      0: { name: 'INVALID_UNKNOWN', bin: '#000', cls: 'wait' },
+      1: { name: 'WAIT_CLIENT_ACCEPTANCE', bin: '#001', cls: 'wait' },
+      3: { name: 'APPROVE_ADVANCE', bin: '#011', cls: 'ok' },
+      4: { name: 'REJECT_ALREADY_FUNDED', bin: '#100', cls: 'deny' },
+      5: { name: 'REJECT_INSUFFICIENT_LIQ', bin: '#101', cls: 'deny' },
+      6: { name: 'REJECT_TENOR_RISK', bin: '#110', cls: 'deny' },
+      7: { name: 'HOLD_DISPUTED_OR_OVERDUE', bin: '#111', cls: 'deny' },
+    };
+
+    function evaluateUnderwriteGate(bits) {
+      const E = (bits >> 0) & 1, D = (bits >> 1) & 1, F = (bits >> 2) & 1;
+      const A = (bits >> 3) & 1, T = (bits >> 4) & 1, L = (bits >> 5) & 1;
+      const y0 = E & ((1 - D) | (F & ((1 - A) | T)));
+      const y1 = E & ((1 - D) | (F & A & ((1 - T) | L)));
+      const y2 = E & ((1 - D) | (1 - F) | (A & ((1 - T) | (1 - L))));
+      return (y2 << 2) | (y1 << 1) | y0;
+    }
+
+    function fmt(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function switchTab(n) {
+      [1, 2, 3].forEach(i => {
+        document.getElementById('tab' + i).classList.toggle('hidden', i !== n);
+        document.getElementById('btnTab' + i).classList.toggle('active', i === n);
+      });
+      refreshMonitor();
+    }
+
+    function computeBits() {
+      const inv = state.invoice;
+      if (!inv) return 0;
+      const tvl = state.availableLiq + state.deployedPrincipal;
+      const adv = inv.faceValue * 0.85;
+      const withinUtilCap = tvl > 0 && ((state.deployedPrincipal + adv) <= tvl * 0.85 + 1e-9);
+      const b0 = 1;
+      const b1 = inv.status !== 'DISPUTED' ? 1 : 0;
+      const b2 = (inv.status !== 'FUNDED' && inv.status !== 'SETTLED') ? 1 : 0;
+      const b3 = inv.status === 'ACCEPTED' ? 1 : 0;
+      const b4 = inv.tenorDays <= 60 ? 1 : 0;
+      const b5 = (state.availableLiq >= adv && withinUtilCap) ? 1 : 0;
+      return b0 | (b1 << 1) | (b2 << 2) | (b3 << 3) | (b4 << 4) | (b5 << 5);
+    }
+
+    function refreshMonitor() {
+      const tvl = state.availableLiq + state.deployedPrincipal;
+      const maxDeploy = tvl * 0.85;
+      const sharePrice = state.totalShares > 0 ? tvl / state.totalShares : 1;
+      const util = tvl > 0 ? (state.deployedPrincipal / tvl) * 100 : 0;
+
+      document.getElementById('kpiTvl').textContent = fmt(tvl) + ' / ' + fmt(maxDeploy);
+      document.getElementById('kpiAvail').textContent = fmt(state.availableLiq);
+      document.getElementById('kpiSharePrice').textContent = sharePrice.toFixed(6);
+      document.getElementById('kpiYield').textContent = fmt(state.lpYieldEarned) + ' / ' + fmt(state.treasuryFees);
+      document.getElementById('supplierBalView').value = fmt(state.supplierBalance) + ' USDT';
+      document.getElementById('lpValueView').value = fmt(state.lpShares * sharePrice) + ' USDT';
+      document.getElementById('lpUtilView').value = util.toFixed(2) + '%';
+      document.getElementById('treasuryView').value = fmt(state.treasuryFees) + ' USDT';
+
+      const val = state.invoice ? state.invoice.faceValue : (parseFloat(document.getElementById('inAmount').value) || 0);
+      const tenor = state.invoice ? state.invoice.tenorDays : (parseInt(document.getElementById('inTenor').value, 10) || 30);
+      const tier = tenor <= 30 ? 1 : 2;
+      const lpRate = tier === 1 ? 0.015 : 0.028;
+      const daysLate = parseInt(document.getElementById('settleDaysLate').value, 10) || 0;
+
+      const adv = val * 0.85;
+      const baseLp = val * lpRate;
+      const fee = val * 0.005;
+      const baseRebate = val - adv - baseLp - fee;
+      const latePen = Math.min(val * 0.002 * daysLate, baseRebate);
+      const netRebate = baseRebate - latePen;
+
+      document.getElementById('tierBanner').textContent =
+        tier === 1 ? 'TIER 1 (<=30D · 1.5% LP) WATERFALL PREVIEW' : 'TIER 2 (31–60D · 2.8% LP) WATERFALL PREVIEW';
+      document.getElementById('wfLpLabel').textContent = (lpRate * 100).toFixed(1) + '% Base LP Real Yield';
+      document.getElementById('wfAdv').textContent = fmt(adv) + ' USDT';
+      document.getElementById('wfLp').textContent = fmt(baseLp) + ' USDT';
+      document.getElementById('wfLate').textContent = fmt(latePen) + ' USDT';
+      document.getElementById('wfFee').textContent = fmt(fee) + ' USDT';
+      document.getElementById('wfReb').textContent = fmt(netRebate) + ' USDT';
+      document.getElementById('wfTot').textContent = fmt(val) + ' USDT';
+
+      const bits = computeBits();
+      const verdict = evaluateUnderwriteGate(bits);
+      const meta = VERDICT_META[verdict];
+
+      document.getElementById('vectorHex').textContent = 'BITS ' + bits.toString(2).padStart(6, '0') + ' (' + bits + ')';
+      const band = document.getElementById('verdictBand');
+      band.className = 'verdict-band ' + meta.cls;
+      document.getElementById('verdictName').textContent = meta.name;
+      document.getElementById('verdictCode').textContent = meta.bin;
+
+      for (let i = 0; i < 6; i++) {
+        const bitVal = (bits >> i) & 1;
+        const cell = document.getElementById('bit' + i);
+        cell.textContent = '[' + bitVal + ']';
+        cell.className = 'bit-flag ' + (bitVal ? 'bit-1' : 'bit-0');
+      }
+
+      if (state.invoice) {
+        document.getElementById('invStatusTag').textContent = 'STATUS: ' + state.invoice.status + ' (TIER ' + tier + ')';
+        document.getElementById('clientEmpty').classList.add('hidden');
+        document.getElementById('clientActive').classList.remove('hidden');
+      }
+    }
+
+    async function createConfidentialInvoice() {
+      const scope = document.getElementById('inScope').value.trim();
+      const faceValue = parseFloat(document.getElementById('inAmount').value) || 1000;
+      const tenorDays = parseInt(document.getElementById('inTenor').value, 10) || 30;
+      const tier = tenorDays <= 30 ? 1 : 2;
+      const plainBytes = new TextEncoder().encode(scope + ' | FaceValue=' + faceValue + ' USDT | Net-' + tenorDays);
+
+      const digestBuf = await crypto.subtle.digest('SHA-256', plainBytes);
+      const shaHex = '0x' + Array.from(new Uint8Array(digestBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+      const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const cipherBuf = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plainBytes);
+      const rawKeyBuf = await crypto.subtle.exportKey('raw', key);
+
+      const toB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const cipherB64 = toB64(cipherBuf);
+      const keyFrag = toB64(rawKeyBuf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+      state.decryptedSha256 = null;
+      document.getElementById('btnApprove').disabled = true;
+      document.getElementById('decryptProofBox').className = 'log-banner wait';
+      document.getElementById('decryptProofBox').innerHTML =
+        '<strong>DECRYPTION REQUIRED BEFORE APPROVAL:</strong> Tally enforces <code>acceptInvoice(id, confirmedDocSha256)</code> on-chain. Click Step 1 to decrypt the TapeRelay blob locally.';
+
+      state.invoice = {
+        id: 1, scope, faceValue, tenorDays, tier, status: 'CREATED',
+        docSha256: shaHex, cipherB64, keyObj: key, ivBytes: iv, cipherBytes: new Uint8Array(cipherBuf),
+        dewebUrl: 'https://4246-0.tapekit.org/#inv=1&k=' + keyFrag.slice(0, 22) + '...'
+      };
+
+      const sb = document.getElementById('supplierBanner');
+      sb.className = 'log-banner ok';
+      sb.innerHTML =
+        '<strong>MINTED ON X LAYER (TIER ' + tier + '):</strong> Invoice #1 (' + fmt(faceValue) + ' USDT · Net-' + tenorDays + ').<br/>' +
+        'Air-Gapped DeWEB Link: <code>' + state.invoice.dewebUrl + '</code> (key stays strictly in #fragment).';
+
+      const cp = document.getElementById('cipherPreview');
+      cp.classList.remove('hidden');
+      cp.innerHTML =
+        '<strong>RAW TAPERELAY CIPHERTEXT (0 GAS · ZERO PLAINTEXT LEAKED):</strong><br/>' +
+        'docSha256: ' + shaHex.slice(0, 34) + '...<br/>' +
+        'AES-256-GCM Ciphertext: ' + cipherB64;
+
+      refreshMonitor();
+    }
+
+    function attemptAdvance() {
+      const sb = document.getElementById('supplierBanner');
+      if (!state.invoice) {
+        sb.className = 'log-banner deny';
+        sb.textContent = 'Create an invoice first.';
+        return;
+      }
+      const bits = computeBits();
+      const verdict = evaluateUnderwriteGate(bits);
+      const meta = VERDICT_META[verdict];
+
+      if (verdict !== 3) {
+        sb.className = 'log-banner deny';
+        sb.innerHTML =
+          '<strong>BLOCKED BY UNDERWRITEGATE (' + meta.bin + ' · ' + meta.name + '):</strong> ' +
+          'Vector <code>' + bits.toString(2).padStart(6, '0') + '</code> failed deterministic circuit check. 0.00 USDT moved.';
+        refreshMonitor();
+        return;
+      }
+
+      const adv = state.invoice.faceValue * 0.85;
+      state.availableLiq -= adv;
+      state.deployedPrincipal += adv;
+      state.supplierBalance += adv;
+      state.invoice.status = 'FUNDED';
+
+      sb.className = 'log-banner ok';
+      sb.innerHTML =
+        '<strong>UNDERWRITEGATE APPROVED (#011 · BITS 111111):</strong> ' + fmt(adv) + ' USDT disbursed instantly! ' +
+        'Click "Draw 85% Instant Cash" again to verify Anti-Double-Financing lock (#100).';
+      refreshMonitor();
+    }
+
+    async function decryptClientInvoice() {
+      const inv = state.invoice;
+      const decBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: inv.ivBytes }, inv.keyObj, inv.cipherBytes);
+      const plainText = new TextDecoder().decode(decBuf);
+      const hashBuf = await crypto.subtle.digest('SHA-256', decBuf);
+      const computedHex = '0x' + Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+      state.decryptedSha256 = computedHex;
+      const match = computedHex === inv.docSha256;
+      document.getElementById('btnApprove').disabled = !match;
+
+      const box = document.getElementById('decryptProofBox');
+      box.className = 'log-banner ' + (match ? 'ok' : 'deny');
+      box.innerHTML =
+        '<strong>' + (match ? 'SHA-256 DECRYPTION PROOF READY FOR ON-CHAIN SIGNING' : 'HASH MISMATCH') + '</strong><br/>' +
+        'Decrypted TapeRelay Payload: <em>"' + plainText + '"</em><br/>' +
+        '<code>confirmedDocSha256 = ' + computedHex.slice(0, 34) + '...</code>';
+    }
+
+    function clientApprove() {
+      if (!state.invoice || state.invoice.status !== 'CREATED') return;
+      if (state.decryptedSha256 !== state.invoice.docSha256) return;
+      state.invoice.status = 'ACCEPTED';
+      const cb = document.getElementById('clientBanner');
+      cb.className = 'log-banner ok';
+      cb.innerHTML =
+        '<strong>CRYPTOGRAPHIC ACCEPTANCE CONFIRMED ON X LAYER:</strong> <code>acceptInvoice(1, confirmedDocSha256)</code> passed! ' +
+        'Bit <code>b3</code> flipped to <code>[1]</code>. Return to Tab 01 to draw 85% instant USDT.';
+      refreshMonitor();
+    }
+
+    function clientDispute() {
+      if (!state.invoice || state.invoice.status === 'FUNDED' || state.invoice.status === 'SETTLED') return;
+      state.invoice.status = 'DISPUTED';
+      const cb = document.getElementById('clientBanner');
+      cb.className = 'log-banner deny';
+      cb.innerHTML = '<strong>INVOICE DISPUTED:</strong> Bit <code>b1</code> flipped to <code>[0]</code>. UnderwriteGate permanently blocked funding with #111.';
+      refreshMonitor();
+    }
+
+    function clientSettle() {
+      const inv = state.invoice;
+      if (!inv || (inv.status !== 'FUNDED' && inv.status !== 'ACCEPTED')) return;
+      const cb = document.getElementById('clientBanner');
+
+      if (inv.status === 'ACCEPTED') {
+        state.supplierBalance += inv.faceValue;
+        inv.status = 'SETTLED';
+        cb.className = 'log-banner ok';
+        cb.textContent = 'Direct non-factored settlement: 100% (' + fmt(inv.faceValue) + ' USDT) sent directly to Supplier.';
+        refreshMonitor();
+        return;
+      }
+
+      const lpRate = inv.tier === 1 ? 0.015 : 0.028;
+      const daysLate = parseInt(document.getElementById('settleDaysLate').value, 10) || 0;
+      const adv = inv.faceValue * 0.85;
+      const baseLp = inv.faceValue * lpRate;
+      const fee = inv.faceValue * 0.005;
+      const baseRebate = inv.faceValue - adv - baseLp - fee;
+      const latePen = Math.min(inv.faceValue * 0.002 * daysLate, baseRebate);
+      const netRebate = baseRebate - latePen;
+
+      state.deployedPrincipal -= adv;
+      state.availableLiq += (adv + baseLp + latePen);
+      state.lpYieldEarned += (baseLp + latePen);
+      state.treasuryFees += fee;
+      state.supplierBalance += netRebate;
+      inv.status = 'SETTLED';
+
+      cb.className = 'log-banner ok';
+      cb.innerHTML =
+        '<strong>ATOMIC WATERFALL SETTLED (' + fmt(inv.faceValue) + ' USDT · ' + daysLate + 'd Late):</strong><br/>' +
+        '• Principal Repaid: ' + fmt(adv) + ' · <strong>LP Real Yield: +' + fmt(baseLp + latePen) + ' USDT</strong> (Base ' + fmt(baseLp) + ' + Late Penalty ' + fmt(latePen) + ')<br/>' +
+        '• Treasury Fee: +' + fmt(fee) + ' · Net Supplier Reserve Rebate: +' + fmt(netRebate) + ' USDT.<br/>' +
+        'Check <strong>03 · LP Yield Vault</strong> to see dUSDT Share Price appreciation!';
+      refreshMonitor();
+    }
+
+    function lpDeposit() {
+      const amt = parseFloat(document.getElementById('lpAmount').value) || 0;
+      if (amt <= 0) return;
+      const tvl = state.availableLiq + state.deployedPrincipal;
+      const shares = state.totalShares > 0 ? (amt * state.totalShares) / tvl : amt;
+      state.availableLiq += amt;
+      state.totalShares += shares;
+      state.lpShares += shares;
+      document.getElementById('lpBanner').className = 'log-banner ok';
+      document.getElementById('lpBanner').textContent = 'Deposited ' + fmt(amt) + ' USDT -> minted ' + shares.toFixed(4) + ' dUSDT shares.';
+      refreshMonitor();
+    }
+
+    function lpWithdraw() {
+      const amt = parseFloat(document.getElementById('lpAmount').value) || 0;
+      const lb = document.getElementById('lpBanner');
+      if (amt <= 0 || amt > state.availableLiq) {
+        lb.className = 'log-banner deny';
+        lb.textContent = 'Exceeds Available Liquid USDT (' + fmt(state.availableLiq) + ' USDT).';
+        return;
+      }
+      const tvl = state.availableLiq + state.deployedPrincipal;
+      const sharesNeeded = (amt * state.totalShares) / tvl;
+      if (sharesNeeded > state.lpShares + 1e-6) {
+        lb.className = 'log-banner deny';
+        lb.textContent = 'Exceeds your dUSDT balance.';
+        return;
+      }
+      state.availableLiq -= amt;
+      state.totalShares -= sharesNeeded;
+      state.lpShares -= sharesNeeded;
+      lb.className = 'log-banner ok';
+      lb.textContent = 'Withdrew ' + fmt(amt) + ' USDT (principal + realized B2B factoring yield).';
+      refreshMonitor();
+    }
+
+    refreshMonitor();
+  </script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+{
+  "name": "Tally CreditPolicyGate",
+  "version": "v4",
+  "nIn": 11,
+  "nOut": 5,
+  "nState": 0,
+  "gates": 94,
+  "inputs": [
+    {
+      "bit": 0,
+      "name": "E",
+      "meaning": "invoiceExists"
+    },
+    {
+      "bit": 1,
+      "name": "D",
+      "meaning": "notDisputedNotOverdue"
+    },
+    {
+      "bit": 2,
+      "name": "F",
+      "meaning": "notYetFunded"
+    },
+    {
+      "bit": 3,
+      "name": "A",
+      "meaning": "clientAcceptedWithDocProof"
+    },
+    {
+      "bit": 4,
+      "name": "T",
+      "meaning": "tenorWithin60d"
+    },
+    {
+      "bit": 5,
+      "name": "L",
+      "meaning": "liquidityAndUtilCapOk_at90pctCeiling"
+    },
+    {
+      "bit": 6,
+      "name": "H0",
+      "meaning": "clientHistoryBucket_bit0"
+    },
+    {
+      "bit": 7,
+      "name": "H1",
+      "meaning": "clientHistoryBucket_bit1"
+    },
+    {
+      "bit": 8,
+      "name": "K",
+      "meaning": "clientHasDefaulted"
+    },
+    {
+      "bit": 9,
+      "name": "Lt",
+      "meaning": "clientLastSettlementWasLate"
+    },
+    {
+      "bit": 10,
+      "name": "C",
+      "meaning": "clientConcentrationOver25pctOfVault"
+    }
+  ],
+  "outputs": [
+    {
+      "bit": 0,
+      "name": "y0",
+      "meaning": "verdict bit 0"
+    },
+    {
+      "bit": 1,
+      "name": "y1",
+      "meaning": "verdict bit 1"
+    },
+    {
+      "bit": 2,
+      "name": "y2",
+      "meaning": "verdict bit 2"
+    },
+    {
+      "bit": 3,
+      "name": "t0",
+      "meaning": "advance tier bit 0"
+    },
+    {
+      "bit": 4,
+      "name": "t1",
+      "meaning": "advance tier bit 1"
+    }
+  ],
+  "verdicts": {
+    "0": "INVALID_UNKNOWN",
+    "1": "WAIT_CLIENT_ACCEPTANCE",
+    "2": "REJECT_CREDIT_POLICY",
+    "3": "APPROVE_ADVANCE",
+    "4": "REJECT_ALREADY_FUNDED",
+    "5": "REJECT_INSUFFICIENT_LIQ",
+    "6": "REJECT_TENOR_RISK",
+    "7": "HOLD_DISPUTED_OR_OVERDUE"
+  },
+  "tiers": {
+    "0": "NONE (0%)",
+    "1": "70%",
+    "2": "80%",
+    "3": "90%"
+  },
+  "packing": "LSB-first per byte: bit i is (byte[i>>3] >> (i&7)) & 1",
+  "netlistEncoding": "NAND 0x00 + a:u24be + b:u24be; signal 0=const0, 1=const1, inputs start at 2; eval() returns the last nOut gate signals",
+  "netlistBytes": 658,
+  "netlistHex": "0x00000003000003000000040000040000000500000500000006000006000000070000070000000500001000000004000012000000130000130000000300001300000002000015000000160000160000000600001100000004000005000000190000190000001a0000180000001b00001b0000000300001b0000000200001d0000001e00001e00000006000007000000050000200000002100002100000003000004000000230000230000002400002100000002000025000000260000260000000200000300000028000028000000290000040000002a00002a0000002b0000050000002c00002c0000002d0000060000002e00002e0000002f000007000000300000300000000a00000a00000009000009000000080000080000000b00000b0000000c00000c00000009000008000000370000370000000c00003700000039000039000000350000390000000b00003a0000003c00003c0000003b00003c0000003e00003e0000003b00003b0000003300003400000041000041000000330000080000004300004300000009000040000000450000450000000900003f000000470000470000004400004000000049000049000000470000490000000900003d0000004c00004c0000004400003f0000004e00004e00000042000040000000500000500000004c00004e00000052000052000000530000500000004b00004b00000045000055000000320000560000005700005700000054000054000000450000590000003200005a0000005b00005b0000005700005b0000005d00005d0000003100005e0000001700005f000000600000600000003100005c000000620000620000003100005800000064000064000000600000600000001e00001e000000260000260000006200006200000064000064"
+}

@@ -1,0 +1,114 @@
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  fallback,
+  getAddress,
+  http,
+  type Abi,
+  type Address,
+  type TransactionReceipt,
+} from 'viem';
+import { APP_CONFIG, chain, RPC_URLS } from './config';
+import { ERC20_ABI } from './abi';
+
+declare global {
+  interface Window {
+    okxwallet?: any;
+    ethereum?: any;
+  }
+}
+
+export const publicClient = createPublicClient({
+  chain,
+  transport: fallback(RPC_URLS.map((url) => http(url))),
+  pollingInterval: 1_500,
+});
+
+export const injectedProvider = (): any => window.okxwallet ?? window.ethereum ?? null;
+
+async function ensureChain(provider: any): Promise<void> {
+  const want = `0x${chain.id.toString(16)}`;
+  const have = await provider.request({ method: 'eth_chainId' });
+  if (String(have).toLowerCase() === want) return;
+  try {
+    await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: want }] });
+  } catch (err: any) {
+    if (err?.code === 4001) throw err; // the user said no
+    // unknown network in this wallet: add it (wallets report this as 4902 or a wrapped -32603)
+    await provider.request({
+      method: 'wallet_addEthereumChain',
+      params: [
+        {
+          chainId: want,
+          chainName: chain.name,
+          nativeCurrency: chain.nativeCurrency,
+          rpcUrls: RPC_URLS,
+          blockExplorerUrls: [chain.blockExplorers.default.url],
+        },
+      ],
+    });
+  }
+}
+
+/** Asks the wallet for an account and moves it to the right network. */
+export async function connectWallet(): Promise<Address> {
+  const provider = injectedProvider();
+  if (!provider) throw new Error('No wallet found in this browser. Install OKX Wallet or MetaMask, then reload.');
+  const accounts: string[] = await provider.request({ method: 'eth_requestAccounts' });
+  if (!accounts?.length) throw new Error('The wallet returned no account.');
+  await ensureChain(provider);
+  return getAddress(accounts[0]);
+}
+
+/** An account the wallet already exposes to this page, without prompting. */
+export async function connectedAccount(): Promise<Address | null> {
+  try {
+    const accounts: string[] = (await injectedProvider()?.request({ method: 'eth_accounts' })) ?? [];
+    return accounts.length ? getAddress(accounts[0]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export type Call = { address: Address; abi: Abi; functionName: string; args?: readonly unknown[] };
+export type Stage = (label: string) => void;
+
+/** Simulate first (so a revert shows its reason before the wallet opens), then sign, then wait for the receipt.
+ *  `beforeSign` runs once the simulation has passed, just before the wallet is asked. */
+export async function sendTx(account: Address, call: Call, stage: Stage, beforeSign?: () => void): Promise<TransactionReceipt> {
+  const provider = injectedProvider();
+  if (!provider) throw new Error('No wallet found in this browser.');
+  stage('Checking the transaction');
+  const { request } = await publicClient.simulateContract({ account, ...call } as any);
+  await ensureChain(provider);
+  beforeSign?.();
+  stage('Confirm in your wallet');
+  const wallet = createWalletClient({ chain, transport: custom(provider) });
+  const hash = await wallet.writeContract(request as any);
+  stage('Waiting for the network to confirm');
+  const receipt = await publicClient.waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success') throw new Error('The transaction was included but reverted.');
+  return receipt;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Approves exactly `amount` USDT for TallyProtocol if the current allowance is short. */
+export async function ensureAllowance(owner: Address, amount: bigint, stage: Stage): Promise<void> {
+  const allowance = () =>
+    publicClient.readContract({
+      address: APP_CONFIG.usdtToken,
+      abi: ERC20_ABI,
+      functionName: 'allowance',
+      args: [owner, APP_CONFIG.tallyProtocol],
+    });
+  if ((await allowance()) >= amount) return;
+  await sendTx(
+    owner,
+    { address: APP_CONFIG.usdtToken, abi: ERC20_ABI, functionName: 'approve', args: [APP_CONFIG.tallyProtocol, amount] },
+    (label) => stage(`USDT approval: ${label.toLowerCase()}`),
+  );
+  // A load-balanced public RPC can serve the next read from a node one block behind the receipt.
+  for (let i = 0; i < 8 && (await allowance()) < amount; i++) await sleep(750);
+}

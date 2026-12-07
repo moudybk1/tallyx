@@ -1,0 +1,141 @@
+# Tally
+
+Invoice factoring on X Layer. A supplier registers an invoice, the client accepts it on chain, and a vault funded by
+liquidity providers advances 70, 80 or 90% of the face value. The rate is not chosen by a person: a 94-gate NAND circuit
+taped out on TapeOut (`CreditPolicyGate`) reads eleven facts the contract measures and returns the verdict and the tier.
+
+| Path | What it is |
+|---|---|
+| `app/` | The web app: Preact + viem, built into one HTML file for X Layer DeWEB |
+| `contracts/` | `TallyProtocol`, the TapeOut adapter, deploy scripts, Foundry tests |
+| `circuit/` | Generator and exhaustive check of the circuit (stdlib Python) |
+| `tally-v4-master-package/` | The original spec and reference package, kept unchanged |
+
+## Try it locally
+
+Needs Node 18+, [Foundry](https://getfoundry.sh) and Python 3. Three terminals:
+
+```bash
+anvil
+```
+
+```bash
+cd contracts && forge script script/DeployLocal.s.sol:DeployLocal --rpc-url http://127.0.0.1:8545 --broadcast
+```
+
+The script prints `VITE_TALLY_PROTOCOL` and `VITE_USDT_ADDRESS`. On a fresh anvil they are always the same, so this file
+works as is: `app/.env.development.local`
+
+```ini
+VITE_XLAYER_CHAIN_ID=31337
+VITE_XLAYER_RPC_URL=http://127.0.0.1:8545
+VITE_TALLY_PROTOCOL=0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9
+VITE_USDT_ADDRESS=0x5FbDB2315678afecb367f032d93F642f64180aa3
+VITE_ENABLE_MOCK_FAUCET=true
+VITE_DEV_WALLET=true
+```
+
+```bash
+cd app && npm install && npm run dev
+```
+
+`VITE_DEV_WALLET=true` replaces the browser wallet with anvil's unlocked accounts, picked by `?as=`. It only exists in
+`npm run dev`; production builds do not contain it.
+
+| URL | Role |
+|---|---|
+| `localhost:5173/?as=1` | Liquidity provider |
+| `localhost:5173/?as=2` | Supplier |
+| `localhost:5173/?as=3`, `?as=4` | Clients with a 25,000 USDT credit line |
+| `localhost:5173/?as=5` | A wallet with no credit line |
+| `localhost:5173/?as=0` | Vault owner (sets credit lines) |
+
+A full round: deposit as 1, register an invoice as 2 for client 3 (keep the downloaded `.tally.json` and the link),
+open the link as 3, load the file, accept, go back to 2 and draw the advance, then pay as 3.
+
+## Checks
+
+```bash
+python3 circuit/build_credit_policy.py
+```
+
+Rebuilds the netlist and compares the circuit with the reference logic on all 2,048 inputs.
+
+```bash
+cd contracts && forge test
+```
+
+```bash
+cd app && npm run check:abi
+```
+
+Compares every function the app calls with the compiled contracts (run `forge build` first). `npm run build` also
+type-checks.
+
+## Deploy to X Layer mainnet
+
+TapeOut exists on mainnet only (chain 196), so there is no testnet step. The deployer wallet needs OKB for gas.
+Never put the private key in a file that is committed.
+
+```bash
+cd contracts
+export DEPLOYER_PRIVATE_KEY=0x...
+export TAPEOUT_CIRCUITS=0x39E44DbA62811E87fDe122CA4d6c082568a384D0
+forge script script/TapeOutCreditPolicy.s.sol:TapeOutCreditPolicy --rpc-url https://rpc.xlayer.tech --broadcast --slow
+```
+
+That tapes out the circuit and prints its id. Then:
+
+```bash
+export TREASURY_ADDRESS=0x... CREDIT_POLICY_CIRCUIT_ID=<id> DEMO_CLIENT=0x...
+export USDT_ADDRESS=   # empty deploys MockUSDT with a faucet; set 0x779Ded0c9e1022225f8E0630b35a9b54bE713736 for USD₮0
+forge script script/DeployXLayer.s.sol:DeployXLayer --rpc-url https://rpc.xlayer.tech --broadcast --slow
+```
+
+Build the page:
+
+```bash
+cd ../app && cp .env.example .env
+```
+
+Fill `VITE_TALLY_PROTOCOL` (and `VITE_USDT_ADDRESS`, `VITE_ENABLE_MOCK_FAUCET=true` if you deployed MockUSDT), then:
+
+```bash
+npm install && npm run build
+```
+
+Upload `app/dist/index.html` to your DeWEB container. It is the whole app: no other files, no external requests except
+the X Layer RPC.
+
+If you deploy without `CREDIT_POLICY_CIRCUIT_ID`, the vault runs on a Solidity stand-in of the same policy and the app
+says so. `SwitchToLiveCircuit` (same script file) moves it to the taped-out circuit: instantly before the first deposit,
+with seven days' notice after. `cast send <protocol> "freezeCircuit()"` from the owner makes the current circuit
+permanent.
+
+## What is and is not verified
+
+Verified on a local chain through the real UI: deposit, register (encrypt, file handoff, link), document check, accept,
+dispute, every circuit verdict and tier, draw, on-time and late payment, overdue mark-down, write-off, recovery,
+withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 15 of 15.
+
+Not run from here: the mainnet tape-out and deployment (they need your key and OKB) and the DeWEB upload.
+
+## Where the app departs from the reference package
+
+The contracts and the circuit are unchanged. The app was rewritten, and where the docs and the code disagreed or the
+docs led to a wrong result, the app follows the contract:
+
+- Due dates and "days late" use the chain's clock, not the computer's.
+- The new invoice id is read from the `InvoiceCreated` event, not guessed from the invoice count.
+- The encrypted file is downloaded and the key remembered after the registration is known to be valid and before it is
+  signed. A registered invoice whose key was lost could never be accepted, and a document cannot be registered twice.
+- Decrypted documents open in the browser only if they are PDF, PNG or JPEG; anything else is download-only, so a
+  supplier cannot run a page inside the app through a crafted file.
+- The credit-line limit, which the contract enforces but the reference UI never showed, is explained before a draw.
+- Withdrawals can be partial. Withdrawing everything reverts while part of the vault is out in advances.
+- The look is not the "Institutional Clearinghouse" of `docs/07`. The app is dark, with a lit chip on the home screen
+  and orange for primary actions. Titles use Silkscreen, an open-licence pixel typeface bundled into the page, so
+  there are still no external requests for fonts or images.
+- Circuit bits are marked by whether they block the advance, not by whether they are 0. For three inputs 0 is the good
+  value, and "already advanced" is not an error on an invoice that is advanced.
+- `optional-phase2-ops` still validates the old V2 file format and was left out.

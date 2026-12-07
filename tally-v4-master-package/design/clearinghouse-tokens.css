@@ -1,0 +1,37 @@
+/* ============================================================================
+   Tally Design System — "Institutional Clearinghouse"
+   Commercial Paper & Swiss Clearing Ledger (Strict Anti-AI-Slop · 0 External CDNs)
+   ============================================================================ */
+
+:root {
+  --bg-ledger: #F7F5F0;
+  --bg-panel: #FFFFFF;
+  --bg-inset: #EDEAE2;
+
+  --ink-primary: #121312;
+  --ink-secondary: #52524E;
+  --ink-muted: #7E7B72;
+  --border-rule: #D5D1C8;
+  --border-strong: #121312;
+
+  --clear-ok-bg: #E9F5EF; --clear-ok-ink: #0D5C3E; --clear-ok-bdr: #198754;
+  --clear-wait-bg: #FEF7E6; --clear-wait-ink: #854D0E; --clear-wait-bdr: #C48B17;
+  --clear-deny-bg: #FCEAEA; --clear-deny-ink: #991B1B; --clear-deny-bdr: #DC2626;
+
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'IBM Plex Mono', Menlo, Consolas, monospace;
+
+  --radius-none: 0px;
+  --radius-sharp: 2px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0;
+  background: var(--bg-ledger);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
