@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { explorerUrl } from './lib/config';
 import { fmtUsdt, sameAddr, shortAddr } from './lib/format';
 import { ST, type Invoice } from './lib/tally';
@@ -47,10 +48,21 @@ export function verdictTone(verdict: number, status?: number): Tone {
   return 'deny';
 }
 
-export function VerdictBand(p: { verdict: number; tier: number; tone: Tone; advance?: bigint }) {
+/** True for the first moments after a readout mounts: its bits light one by one, then the verdict powers on. */
+export function useBoot(ms = 1200): boolean {
+  const [boot, setBoot] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setBoot(false), ms);
+    return () => clearTimeout(t);
+  }, []);
+  return boot;
+}
+
+/** `after`: wait for the bit strip below to light before powering on. */
+export function VerdictBand(p: { verdict: number; tier: number; tone: Tone; advance?: bigint; after?: boolean }) {
   const v = VERDICTS[p.verdict] ?? VERDICTS[0];
   return (
-    <div class={`verdict tone-${p.tone}`} key={`${p.verdict}-${p.tier}`} role="status">
+    <div class={`verdict tone-${p.tone} ${p.after ? 'after' : ''}`} key={`${p.verdict}-${p.tier}`} role="status">
       <span class="code">{v.code}</span>
       <div>
         <div class="name">{v.name}</div>
@@ -71,14 +83,15 @@ export function VerdictBand(p: { verdict: number; tier: number; tone: Tone; adva
 }
 
 /** `neutral`: bit indexes that should not be marked as blocking (e.g. F and A on an invoice already advanced). */
-export function BitStrip({ bits, neutral = [] }: { bits: number; neutral?: number[] }) {
+export function BitStrip({ bits, neutral = [], boot }: { bits: number; neutral?: number[]; boot?: boolean }) {
+  const own = useBoot();
   return (
-    <div class="bits" role="img" aria-label={`Circuit input, bit 0 first: ${BITS.map((_, i) => bitOf(bits, i)).join(' ')}`}>
+    <div class={`bits ${boot ?? own ? 'boot' : ''}`} role="img" aria-label={`Circuit input, bit 0 first: ${BITS.map((_, i) => bitOf(bits, i)).join(' ')}`}>
       {BITS.map((b, i) => {
         const on = bitOf(bits, i);
         const bad = b.good !== null && on !== b.good && !neutral.includes(i);
         return (
-          <div key={b.key} class={`${on ? 'on' : ''} ${bad ? 'bad' : ''} ${i === 6 || i === 8 ? 'gap' : ''}`} title={`${b.label}: ${on}`}>
+          <div key={b.key} class={`${on ? 'on' : ''} ${bad ? 'bad' : ''} ${i === 6 || i === 8 ? 'gap' : ''}`} style={{ '--i': i }} title={`${b.label}: ${on}`}>
             <i />
             <span>{b.key}</span>
           </div>

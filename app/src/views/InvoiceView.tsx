@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { Hex } from 'viem';
 import type { Actions, Shell } from '../App';
-import { Addr, BitStrip, BitTable, Chevron, Field, inputValue, invoiceState, State, TIER_PCT, VerdictBand, verdictTone } from '../components';
+import { Addr, BitStrip, BitTable, Chevron, Field, inputValue, invoiceState, State, TIER_PCT, useBoot, VerdictBand, verdictTone } from '../components';
 import { APP_CONFIG, chain, explorerUrl } from '../lib/config';
 import { buildDewebInvoiceUrl, decryptInvoiceBlob, docCommitmentOf } from '../lib/crypto';
 import { daysLate, fmtDate, fmtUsdt, plural, relativeDue, sameAddr } from '../lib/format';
@@ -715,11 +715,7 @@ function CircuitRail({ inv, detail, policy, open, shell }: { inv: Invoice; detai
             <div class="skeleton" style={{ marginTop: '12px', width: '70%' }} />
           </div>
         ) : (
-          <div style={{ marginTop: '14px' }}>
-            <VerdictBand verdict={detail.verdict} tier={detail.tier} advance={detail.advanceIfApproved} tone={verdictTone(detail.verdict, inv.status)} />
-            <BitStrip bits={detail.bits} neutral={neutral} />
-            <BitTable bits={detail.bits} neutral={neutral} />
-          </div>
+          <Readout detail={detail} status={inv.status} neutral={neutral} />
         )}
       </div>
 
@@ -752,5 +748,17 @@ function CircuitRail({ inv, detail, policy, open, shell }: { inv: Invoice; detai
         </div>
       </div>
     </>
+  );
+}
+
+/** The circuit's answer as it arrives: the eleven input bits light one by one, then the verdict powers on. */
+function Readout({ detail, status, neutral }: { detail: Detail; status: number; neutral: number[] }) {
+  const boot = useBoot();
+  return (
+    <div style={{ marginTop: '14px' }}>
+      <VerdictBand verdict={detail.verdict} tier={detail.tier} advance={detail.advanceIfApproved} tone={verdictTone(detail.verdict, status)} after={boot} />
+      <BitStrip bits={detail.bits} neutral={neutral} boot={boot} />
+      <BitTable bits={detail.bits} neutral={neutral} />
+    </div>
   );
 }

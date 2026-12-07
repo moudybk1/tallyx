@@ -30,6 +30,15 @@ export const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' :
 /** Whole days late, counted the way TallyProtocol.previewSettlement does (any started day counts). */
 export const daysLate = (due: bigint, now: bigint) => (now > due ? Math.ceil(Number(now - due) / 86_400) : 0);
 
+/** How long ago a chain time was, against the chain's own clock. */
+export function ago(at: bigint, now: bigint): string {
+  const secs = Number(now > at ? now - at : 0n);
+  if (secs < 60) return 'just now';
+  if (secs < 3_600) return `${Math.floor(secs / 60)} min ago`;
+  if (secs < 86_400) return `${Math.floor(secs / 3_600)} h ago`;
+  return `${plural(Math.floor(secs / 86_400), 'day')} ago`;
+}
+
 export function relativeDue(due: bigint, now: bigint): string {
   if (now > due) return `${plural(daysLate(due, now), 'day')} late`;
   const secs = Number(due - now);

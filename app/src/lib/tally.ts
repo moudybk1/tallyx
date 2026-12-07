@@ -60,11 +60,12 @@ export type InvoiceTx = { hash: Hex; step: 'registered' | 'advanced' | 'paid' };
  *  each step's time and X Layer makes one block a second, so the step's block is the head less the seconds since:
  *  one query over the 100 blocks around it finds the hash, and a second, re-aimed by the block found there, covers
  *  any drift. A hash never changes, so it is kept in this browser. */
-export async function invoiceTx(inv: Invoice, head: bigint, now: bigint): Promise<InvoiceTx | null> {
-  const [step, name, at]: [InvoiceTx['step'], 'InvoiceSettled' | 'AdvanceFunded' | 'InvoiceCreated', bigint] =
-    inv.settledAt > 0n ? ['paid', 'InvoiceSettled', inv.settledAt]
-    : inv.fundedAt > 0n ? ['advanced', 'AdvanceFunded', inv.fundedAt]
-    : ['registered', 'InvoiceCreated', inv.createdAt];
+export const latestStep = (inv: Invoice): InvoiceTx['step'] => (inv.settledAt > 0n ? 'paid' : inv.fundedAt > 0n ? 'advanced' : 'registered');
+
+/** `step`: a given step's transaction instead of the latest one's. */
+export async function invoiceTx(inv: Invoice, head: bigint, now: bigint, step = latestStep(inv)): Promise<InvoiceTx | null> {
+  const [name, at]: ['InvoiceSettled' | 'AdvanceFunded' | 'InvoiceCreated', bigint] =
+    step === 'paid' ? ['InvoiceSettled', inv.settledAt] : step === 'advanced' ? ['AdvanceFunded', inv.fundedAt] : ['InvoiceCreated', inv.createdAt];
   const key = `tally_tx_${tally.address}_${inv.id}_${step}`.toLowerCase();
   const kept = stored(key);
   if (kept) return { hash: kept as Hex, step };

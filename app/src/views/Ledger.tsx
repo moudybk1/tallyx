@@ -2,45 +2,72 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Shell } from '../App';
 import { Addr, invoiceState, State, TIER_PCT } from '../components';
 import { explorerUrl } from '../lib/config';
-import { fmtDate, fmtUsdt, relativeDue, sameAddr, shortAddr } from '../lib/format';
-import { invoiceTx, ST, type Invoice, type InvoiceTx, type Snapshot } from '../lib/tally';
+import { ago, fmtDate, fmtUsdt, plural, relativeDue, sameAddr, shortAddr } from '../lib/format';
+import { invoiceTx, latestStep, ST, type Invoice, type InvoiceTx, type Snapshot } from '../lib/tally';
 
-/** A row's transaction changes with its step, so it is looked up per step. */
-const txKey = (inv: Invoice) => `${inv.id}:${inv.fundedAt}:${inv.settledAt}`;
+type Step = InvoiceTx['step'];
+const txKey = (inv: Invoice, step: Step) => `${inv.id}:${step}`;
+
+/** The ledger's filter: where an invoice is in its life, by the contract's status. */
+const GROUPS = [
+  ['awaiting', 'Awaiting client'],
+  ['accepted', 'Accepted'],
+  ['advanced', 'Advanced'],
+  ['paid', 'Paid'],
+  ['closed', 'Closed'],
+] as const;
+type Group = (typeof GROUPS)[number][0];
+const groupOf = (inv: Invoice): Group =>
+  inv.status === ST.CREATED ? 'awaiting'
+  : inv.status === ST.ACCEPTED ? 'accepted'
+  : inv.status === ST.FUNDED ? 'advanced'
+  : inv.status === ST.SETTLED ? 'paid'
+  : 'closed';
+
+type Event = { inv: Invoice; step: Step; at: bigint };
+const STEP_ORDER: Record<Step, number> = { registered: 0, advanced: 1, paid: 2 };
+/** Every step the contract timed (registered, advanced, paid), newest first. */
+function eventsOf(invoices: Invoice[]): Event[] {
+  return invoices
+    .flatMap((inv): Event[] => [
+      { inv, step: 'registered', at: inv.createdAt },
+      ...(inv.fundedAt > 0n ? [{ inv, step: 'advanced' as Step, at: inv.fundedAt }] : []),
+      ...(inv.settledAt > 0n ? [{ inv, step: 'paid' as Step, at: inv.settledAt }] : []),
+    ])
+    .sort((a, b) => (a.at !== b.at ? (b.at > a.at ? 1 : -1) : STEP_ORDER[b.step] - STEP_ORDER[a.step] || Number(b.inv.id - a.inv.id)));
+}
+const ACTIVITY = 6;
 
 export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
   const [mineOnly, setMineOnly] = useState(false);
+  const [group, setGroup] = useState<Group | 'all'>('all');
   const { account } = shell;
   const all = [...snap.invoices].reverse(); // newest first
-  const rows = mineOnly && account ? all.filter((i) => sameAddr(i.supplier, account) || sameAddr(i.client, account)) : all;
+  const mine = mineOnly && account ? all.filter((i) => sameAddr(i.supplier, account) || sameAddr(i.client, account)) : all;
+  const rows = group === 'all' ? mine : mine.filter((i) => groupOf(i) === group);
+  const counts = new Map<Group, number>();
+  for (const inv of mine) counts.set(groupOf(inv), (counts.get(groupOf(inv)) ?? 0) + 1);
+  const events = eventsOf(all).slice(0, ACTIVITY);
 
-  // each row's latest transaction, looked up one row at a time (the public RPC refuses bursts), newest first
+  // transactions, one lookup at a time (the public RPC refuses bursts): the rows' latest steps, then the activity's.
+  // Each answer is kept even if the filter has moved on, so no lookup is ever made twice.
   const [txs, setTxs] = useState<Record<string, InvoiceTx | null>>({});
-  const pending = rows.filter((inv) => !(txKey(inv) in txs)).map(txKey).join(',');
+  const next = [...rows.map((inv) => ({ inv, step: latestStep(inv) })), ...events].find(({ inv, step }) => !(txKey(inv, step) in txs));
+  const nextKey = next ? txKey(next.inv, next.step) : '';
   useEffect(() => {
-    let stale = false;
-    (async () => {
-      for (const inv of rows) {
-        if (stale) return;
-        if (txKey(inv) in txs) continue;
-        const tx = await invoiceTx(inv, snap.head, snap.now).catch(() => null);
-        if (!stale) setTxs((t) => ({ ...t, [txKey(inv)]: tx }));
-      }
-    })();
-    return () => {
-      stale = true;
-    };
-  }, [pending]);
+    if (!next) return;
+    invoiceTx(next.inv, snap.head, snap.now, next.step)
+      .catch(() => null)
+      .then((tx) => setTxs((t) => ({ ...t, [nextKey]: tx })));
+  }, [nextKey]);
 
   return (
     <>
       <div class="page-head">
-        <h1>
-          Invoices
-        </h1>
+        <h1>Invoices</h1>
         <div class="actions" style={{ marginTop: 0 }}>
           {account && all.length > 0 && (
-            <div class="seg" role="group" aria-label="Which invoices to list">
+            <div class="seg" role="group" aria-label="Whose invoices to list">
               <button aria-pressed={!mineOnly} onClick={() => setMineOnly(false)}>
                 All
               </button>
@@ -49,8 +76,26 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
               </button>
             </div>
           )}
+          <button class="btn primary" onClick={() => shell.go('new')}>
+            New invoice
+          </button>
         </div>
       </div>
+
+      {all.length > 0 && <Summary invoices={all} snap={snap} />}
+
+      {mine.length > 0 && (
+        <div class="filters" role="group" aria-label="Filter by state">
+          <button aria-pressed={group === 'all'} onClick={() => setGroup('all')}>
+            All <span class="num">{mine.length}</span>
+          </button>
+          {GROUPS.filter(([g]) => counts.get(g)).map(([g, label]) => (
+            <button key={g} aria-pressed={group === g} onClick={() => setGroup(g)}>
+              {label} <span class="num">{counts.get(g)}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       <div class="panel">
         {rows.length === 0 ? (
@@ -65,7 +110,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                 Register the first invoice
               </button>
             ) : (
-              <button class="btn" onClick={() => setMineOnly(false)}>
+              <button class="btn" onClick={() => (setMineOnly(false), setGroup('all'))}>
                 Show all invoices
               </button>
             )}
@@ -121,7 +166,7 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
                         <Addr value={inv.client} account={account} />
                       </td>
                       <td>
-                        <TxCell tx={txs[txKey(inv)]} />
+                        <TxCell tx={txs[txKey(inv, latestStep(inv))]} />
                       </td>
                     </tr>
                   );
@@ -131,12 +176,96 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
           </div>
         )}
       </div>
+
+      {events.length > 0 && (
+        <section class="panel activity" aria-labelledby="activity-h">
+          <div class="sec">
+            <h2 id="activity-h">Recent activity</h2>
+            <ol>
+              {events.map((e) => {
+                const id = Number(e.inv.id);
+                const tx = txs[txKey(e.inv, e.step)];
+                return (
+                  <li key={`${id}-${e.step}`} class={`step-${e.step}`}>
+                    <i aria-hidden="true" />
+                    <button class="what" onClick={() => shell.open(id)}>
+                      <EventText e={e} />
+                    </button>
+                    <time title={new Date(Number(e.at) * 1000).toLocaleString()}>{ago(e.at, snap.now)}</time>
+                    <span class="tx">
+                      <TxCell tx={tx} bare />
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+        </section>
+      )}
     </>
   );
 }
 
-/** The hash of a row's latest step, linked to the explorer, with the step it records. */
-function TxCell({ tx }: { tx: InvoiceTx | null | undefined }) {
+/** One line per step: what happened, and the figure that matters for it. */
+function EventText({ e }: { e: Event }) {
+  const { inv } = e;
+  const id = <strong class="num">#{String(inv.id)}</strong>;
+  if (e.step === 'registered')
+    return (
+      <>
+        {id} registered for <span class="num">{fmtUsdt(inv.faceValue)}</span> USDT
+      </>
+    );
+  if (e.step === 'advanced')
+    return (
+      <>
+        {id} advanced <span class="num">{fmtUsdt(inv.advanceAmount)}</span> USDT at {TIER_PCT[inv.advanceTier]}%
+      </>
+    );
+  return (
+    <>
+      {id} paid <span class="num">{fmtUsdt(inv.faceValue)}</span> USDT, {inv.settledAt <= inv.dueDate ? 'on time' : 'late'}
+    </>
+  );
+}
+
+/** Four figures over every invoice on the vault, read straight from the ledger. */
+function Summary({ invoices, snap }: { invoices: Invoice[]; snap: Snapshot }) {
+  const advanced = invoices.filter((i) => i.advanceTier > 0);
+  const out = invoices.filter((i) => i.status === ST.FUNDED);
+  const paid = invoices.filter((i) => i.status === ST.SETTLED && i.fundedAt > 0n);
+  const onTime = paid.filter((i) => i.settledAt <= i.dueDate).length;
+  const lent = advanced.reduce((s, i) => s + i.advanceAmount, 0n);
+  const face = advanced.reduce((s, i) => s + i.faceValue, 0n);
+  const rate = face > 0n ? Number((lent * 1000n) / face) / 10 : null;
+  return (
+    <dl class="summary panel">
+      <div>
+        <dt>Advanced to suppliers</dt>
+        <dd class="num">{fmtUsdt(lent)}</dd>
+        <dd class="sub">USDT, on {plural(advanced.length, 'invoice')}</dd>
+      </div>
+      <div>
+        <dt>Out now</dt>
+        <dd class="num">{fmtUsdt(snap.metrics.deployed)}</dd>
+        <dd class="sub">USDT, {out.length === 1 ? '1 invoice' : `${out.length} invoices`} awaiting payment</dd>
+      </div>
+      <div>
+        <dt>Repaid on time</dt>
+        <dd class="num">{paid.length ? `${onTime} of ${paid.length}` : '0'}</dd>
+        <dd class="sub">advanced invoices paid by the due date</dd>
+      </div>
+      <div>
+        <dt>Average advance</dt>
+        <dd class="num">{rate === null ? 'none yet' : `${rate}%`}</dd>
+        <dd class="sub">of face value, set by the circuit</dd>
+      </div>
+    </dl>
+  );
+}
+
+/** A step's hash, linked to the explorer; in the table it also names the step. */
+function TxCell({ tx, bare = false }: { tx: InvoiceTx | null | undefined; bare?: boolean }) {
   if (tx === undefined) return <span class="quiet">…</span>;
   if (tx === null) return <span class="quiet">not found</span>;
   const url = explorerUrl('tx', tx.hash);
@@ -148,8 +277,13 @@ function TxCell({ tx }: { tx: InvoiceTx | null | undefined }) {
         </a>
       ) : (
         <span class="num">{shortAddr(tx.hash)}</span>
-      )}{' '}
-      <small>{tx.step}</small>
+      )}
+      {!bare && (
+        <>
+          {' '}
+          <small>{tx.step}</small>
+        </>
+      )}
     </span>
   );
 }

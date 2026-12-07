@@ -2,8 +2,8 @@ import { useState } from 'preact/hooks';
 import { formatUnits } from 'viem';
 import type { Actions, Shell } from '../App';
 import { Field, inputValue } from '../components';
-import { daysLate, fmtPct, fmtSharePrice, fmtUsdt, parseUsdt, plural } from '../lib/format';
-import { ST, type Snapshot } from '../lib/tally';
+import { daysLate, fmtDate, fmtPct, fmtSharePrice, fmtUsdt, parseUsdt, plural } from '../lib/format';
+import { ST, type Invoice, type Snapshot } from '../lib/tally';
 
 export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; actions: Actions }) {
   const { account, busy } = shell;
@@ -32,6 +32,8 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
           : '';
 
   const overdue = snap.invoices.filter((i) => i.status === ST.FUNDED && snap.now > i.dueDate);
+  // the advances repaid so far, in the order they were repaid: each paid its LP fee into the vault
+  const repaid = snap.invoices.filter((i) => i.status === ST.SETTLED && i.fundedAt > 0n).sort((a, b) => Number(a.settledAt - b.settledAt));
 
   return (
     <>
@@ -48,6 +50,20 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
               {!account ? (
                 <>
                   <p class="prose">Liquidity providers deposit USDT and earn the fee on every advanced invoice. Connect a wallet to deposit or withdraw.</p>
+                  <dl class="rows" style={{ marginTop: '14px' }}>
+                    <dt>Fee per advanced invoice</dt>
+                    <dd class="num">
+                      1.5% / 2.8%
+                      <small>of face value, for up to 30 / 31 to 60 days</small>
+                    </dd>
+                    <dt>Paid to liquidity providers so far</dt>
+                    <dd class="num">
+                      {fmtUsdt(m.yieldDist)} USDT
+                      <small>from {plural(repaid.length, 'repaid advance')}</small>
+                    </dd>
+                    <dt>One vault share is worth</dt>
+                    <dd class="num">{fmtSharePrice(m.sharePrice)} USDT</dd>
+                  </dl>
                   <div class="actions">
                     <button class="btn primary" onClick={shell.connect}>
                       Connect wallet
@@ -128,6 +144,8 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
             )}
           </div>
 
+          <FeeChart repaid={repaid} />
+
           {overdue.length > 0 && (
             <div class="panel">
               <div class="sec">
@@ -207,4 +225,116 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
       </div>
     </>
   );
+}
+
+/** The running total of LP fees, one point per repaid advance, in the order they were repaid (not on a time axis: a
+ *  burst of repayments would pile up into one cliff). One series, so no legend: the heading names it. */
+function FeeChart({ repaid }: { repaid: Invoice[] }) {
+  const [active, setActive] = useState<number | null>(null);
+  let total = 0n;
+  const points = [{ inv: null as Invoice | null, total: 0n }, ...repaid.map((inv) => ({ inv, total: (total += inv.lpYieldFee) }))];
+  const W = 640, H = 220, L = 52, R = 84, T = 18, B = 34;
+  const top = total > 0n ? niceCeil(Number(total) / 1e6) : 1;
+  const x = (i: number) => L + ((W - L - R) * i) / Math.max(1, points.length - 1);
+  const y = (v: bigint) => T + (H - T - B) * (1 - Number(v) / 1e6 / top);
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.total)}`).join('');
+  const area = `${line}L${x(points.length - 1)},${y(0n)}L${x(0)},${y(0n)}Z`;
+  const ticks = [0, top / 2, top];
+  const last = points.length - 1;
+  const shown = active ?? null;
+  const step = (W - L - R) / Math.max(1, last);
+
+  return (
+    <section class="panel" aria-labelledby="fees-h">
+      <div class="sec">
+        <div class="sec-head">
+          <h2 id="fees-h">Fees paid to liquidity providers</h2>
+          <span class="quiet">running total, USDT</span>
+        </div>
+        {repaid.length === 0 ? (
+          <p class="prose">No advance has been repaid yet. Each one adds its fee here when the client pays.</p>
+        ) : (
+          <div class="chart" onPointerLeave={() => setActive(null)}>
+            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Fees paid to liquidity providers: ${fmtUsdt(total)} USDT after ${plural(repaid.length, 'repaid advance')}.`}>
+              {ticks.map((t) => (
+                <g key={t}>
+                  <line class="grid" x1={L} x2={W - R} y1={y(BigInt(Math.round(t * 1e6)))} y2={y(BigInt(Math.round(t * 1e6)))} />
+                  <text class="axis" x={L - 10} y={y(BigInt(Math.round(t * 1e6))) + 4} text-anchor="end">
+                    {t % 1 ? t.toFixed(1) : t}
+                  </text>
+                </g>
+              ))}
+              <path class="area" d={area} />
+              <path class="line" d={line} />
+              {shown !== null && <line class="cross" x1={x(shown)} x2={x(shown)} y1={T} y2={H - B} />}
+              {points.map((p, i) => (
+                <g key={i}>
+                  <circle class={`dot ${shown === i ? 'on' : ''}`} cx={x(i)} cy={y(p.total)} r={4.5} />
+                  <text class="axis" x={x(i)} y={H - B + 20} text-anchor="middle">
+                    {p.inv ? `#${p.inv.id}` : 'start'}
+                  </text>
+                </g>
+              ))}
+              <text class="end" x={x(last) + 12} y={y(points[last].total) + 5}>
+                {fmtUsdt(points[last].total)}
+              </text>
+              {points.map((p, i) => (
+                <rect
+                  key={`hit-${i}`}
+                  class="hit"
+                  x={x(i) - step / 2}
+                  y={T}
+                  width={step}
+                  height={H - T - B + 24}
+                  tabIndex={0}
+                  aria-label={p.inv ? `After invoice ${p.inv.id}: ${fmtUsdt(p.total)} USDT` : 'Start: 0 USDT'}
+                  onPointerEnter={() => setActive(i)}
+                  onFocus={() => setActive(i)}
+                  onBlur={() => setActive(null)}
+                />
+              ))}
+            </svg>
+            {shown !== null && (
+              // beside its point, on the side with room, and never up over the heading
+              <div class={`tip ${x(shown) > W / 2 ? 'flip' : ''}`} style={{ left: `${(x(shown) / W) * 100}%`, top: `max(26px, ${(y(points[shown].total) / H) * 100}%)` }} role="status">
+                <strong class="num">{fmtUsdt(points[shown].total)} USDT</strong>
+                <span>
+                  {points[shown].inv
+                    ? `+${fmtUsdt(points[shown].inv!.lpYieldFee)} when #${points[shown].inv!.id} was paid, ${fmtDate(points[shown].inv!.settledAt)}`
+                    : 'before the first repayment'}
+                </span>
+              </div>
+            )}
+            <table class="sr-only">
+              <caption>Fees paid to liquidity providers, by repaid invoice</caption>
+              <thead>
+                <tr>
+                  <th>Invoice</th>
+                  <th>Paid</th>
+                  <th>Fee, USDT</th>
+                  <th>Running total, USDT</th>
+                </tr>
+              </thead>
+              <tbody>
+                {points.slice(1).map((p) => (
+                  <tr key={String(p.inv!.id)}>
+                    <td>#{String(p.inv!.id)}</td>
+                    <td>{fmtDate(p.inv!.settledAt)}</td>
+                    <td>{fmtUsdt(p.inv!.lpYieldFee)}</td>
+                    <td>{fmtUsdt(p.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** 1, 2 or 5 times a power of ten, at or above `v`, so the axis reads in round figures. */
+function niceCeil(v: number): number {
+  const p = 10 ** Math.floor(Math.log10(v));
+  return ([1, 2, 5, 10].find((m) => m * p >= v) ?? 10) * p;
 }
