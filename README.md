@@ -271,7 +271,7 @@ cd contracts && read -rs DEPLOYER_PRIVATE_KEY && read -rs CLIENT_PRIVATE_KEY && 
 TALLY_PROTOCOL=<TallyProtocol> forge script script/SeedVault.s.sol:SeedVault --rpc-url xlayer --broadcast --slow
 ```
 
-Then start the keeper, verify the contracts on OKLink (`forge verify-contract`, above), record the demo video (script
+Then start the keeper, verify the contracts (`forge verify-contract` with Sourcify, above), record the demo video (script
 in `tally-v4-master-package/docs/08`, section 4) and fill in the table under "For judges". While judging runs, answer
 the credit line requests: one line per judge wallet (2,000 USDT covers the suggested invoices), set on the **Credit
 policy** page from the owner's wallet, or with cast (6 decimals, so `2000000000` is 2,000 USDT):
