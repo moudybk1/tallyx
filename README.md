@@ -21,6 +21,7 @@ OKB for gas.
 | | |
 |---|---|
 | App | [moudybk1.github.io/tallyx](https://moudybk1.github.io/tallyx/) |
+| On DeWEB | [10-2-101.tapekit.org/tally](https://10-2-101.tapekit.org/tally/), the same file stored on X Layer (DeWEB Launchpad). On a first visit open [10-2-101.tapekit.org](https://10-2-101.tapekit.org/) once: the gateway only loads its reader from the site root |
 | Demo video | `<link>` |
 | TallyProtocol | [`0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E`](https://www.oklink.com/x-layer/evm/address/0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E) |
 | Policy adapter | [`0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d`](https://www.oklink.com/x-layer/evm/address/0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d) |

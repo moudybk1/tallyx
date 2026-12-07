@@ -1,0 +1,33 @@
+# Finishes a DeWEB Launchpad upload that stopped part way because the Launchpad's relayer ran out of gas
+# (script/ResumeLaunchpad.s.sol): appends the missing chunks of the page and calls finish, paying the gas from the
+# keeper wallet. Run it from the Actions tab within the hour after signing the update on the Launchpad page.
+# The page it writes is the gh-pages index.html, which is the exact build that was signed; the script refuses any other.
+name: finish-deweb-upload
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: The page as published on gh-pages
+        run: |
+          mkdir -p app/dist
+          git fetch --depth 1 origin gh-pages
+          git show FETCH_HEAD:index.html > app/dist/index.html
+          sha256sum app/dist/index.html
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.8.5
+      - name: Append the missing chunks and finish
+        working-directory: contracts
+        env:
+          DEPLOYER_PRIVATE_KEY: ${{ secrets.KEEPER_PRIVATE_KEY }}
+          XLAYER_RPC_URL: ${{ secrets.XLAYER_RPC_URL || 'https://rpc.xlayer.tech' }}
+        # the registry runs Cancun opcodes; a 0.025 gwei fee cap keeps the run inside the keeper's small balance
+        run: forge script script/ResumeLaunchpad.s.sol:ResumeLaunchpad --rpc-url xlayer --broadcast --slow --evm-version cancun --with-gas-price 25000000

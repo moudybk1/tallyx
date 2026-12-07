@@ -6,9 +6,10 @@ const chainId = Number(env.VITE_XLAYER_CHAIN_ID || 196);
 /** False on a local rehearsal chain (anvil); explorer links are hidden there. */
 export const IS_XLAYER = chainId === 196;
 
-// docs/09: rpc.xlayer.tech is the public endpoint, xlayerrpc.okx.com the old fallback (it refused connections on
-// 7 Dec 2026; the fallback transport skips it). A local chain gets none of them: anvil must not fall back to mainnet.
-const PUBLIC_RPC_URLS = IS_XLAYER || !env.VITE_XLAYER_RPC_URL ? ['https://rpc.xlayer.tech', 'https://xlayerrpc.okx.com'] : [];
+// Public X Layer endpoints, both answering browsers (CORS *) on 8 Dec 2026: rpc.xlayer.tech (docs/09) and dRPC's.
+// xlayerrpc.okx.com, the old fallback, refused connections from 7 Dec 2026. A local chain gets none of them: anvil
+// must not fall back to mainnet.
+const PUBLIC_RPC_URLS = IS_XLAYER || !env.VITE_XLAYER_RPC_URL ? ['https://rpc.xlayer.tech', 'https://xlayer.drpc.org'] : [];
 
 /** Reads try VITE_XLAYER_RPC_URL first, then the public endpoints, so one RPC going down does not stop the page. */
 export const RPC_URLS: string[] = [env.VITE_XLAYER_RPC_URL, ...PUBLIC_RPC_URLS].filter(Boolean);
