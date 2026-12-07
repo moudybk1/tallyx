@@ -4,6 +4,8 @@ Invoice factoring on X Layer. A supplier registers an invoice, the client accept
 liquidity providers advances 70, 80 or 90% of the face value. The rate is not chosen by a person: a 94-gate NAND circuit
 taped out on TapeOut (`CreditPolicyGate`) reads eleven facts the contract measures and returns the verdict and the tier.
 
+![The landing page: the newest invoice on the vault lies on the circuit board, stamped with its advance](docs/landing.jpg)
+
 | Path | What it is |
 |---|---|
 | `app/` | The web app: Preact + viem, built into one HTML file for X Layer DeWEB |
@@ -38,6 +40,8 @@ On a phone, open the app link in the browser inside the OKX app. The phone's own
 - **Credit policy → Ask the circuit.** Set any of the eleven inputs and the page asks the taped-out circuit on X Layer, a
   free `eval`: the same call the vault makes before it pays an advance. All 2,048 combinations are open.
 - **Vault.** Liquidity, share price, utilization, and every fee, loss and recovery since launch.
+
+![Invoice #4: the circuit's verdict, the eleven input bits behind it, and where the money goes](docs/invoice.jpg)
 
 **As a liquidity provider, one account.** Connect, press **Get demo USDT** (10,000 per press; **Get USDT** on a phone),
 deposit on the **Vault** page, then withdraw part of it. Deposits pause while an overdue advance is marked down in the
@@ -283,8 +287,10 @@ newest circuit, so ours is the one after), its netlist matches the pin byte for 
 reference on all 2,048 inputs.
 
 Done on X Layer mainnet on 7–8 Dec 2026 with these scripts: the tape-out (circuit #14 on TapeFun) and the deploy
-(addresses at the top), the keeper workflow (its first run flagged nothing, as it should), and the page on GitHub
-Pages and on DeWEB. The DeWEB copy went up through the free DeWEB
+(addresses at the top), the keeper workflow (its first run flagged nothing, as it should), the page on GitHub Pages
+and on DeWEB, and the demo seed: 22 transactions of `script/SeedVault.s.sol`, in which a 10,000 USDT deposit funded
+three 400 USDT invoices that were advanced and repaid on time while the client's tier rose from 70% to 80%, then 90%
+for the two invoices left open. The DeWEB copy went up through the free DeWEB
 Launchpad; when its relayer ran out of gas half way, `script/ResumeLaunchpad.s.sol` (the `finish-deweb-upload`
 workflow) wrote the missing chunks, which LaunchpadV2 lets any wallet do within the hour of the signed session.
 `./publish-deweb.sh` would instead serve the page from circuit #14's own container (a one-time 0.08 OKB), rehearsed on a
