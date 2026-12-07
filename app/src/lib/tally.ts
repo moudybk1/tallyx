@@ -29,7 +29,7 @@ export async function readSnapshot(account: Address | null, wanted: number | nul
   const now = (await publicClient.getBlock()).timestamp;
   const metrics = await publicClient.readContract({ ...tally, functionName: 'getVaultMetrics' });
 
-  // ponytail: reads the newest 500 invoices straight from the contract on every refresh. Past that, move the
+  // Limitation: reads the newest 500 invoices straight from the contract on every refresh. Past that, move the
   // ledger to an indexer (optional-phase2-ops in the master package).
   const count = metrics.invoiceCount;
   const invoices: Invoice[] = [];

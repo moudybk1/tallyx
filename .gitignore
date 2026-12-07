@@ -10,6 +10,3 @@ circuit/__pycache__/
 .env
 .env.*
 !.env.example
-
-.impeccable/
-.taste-skill/

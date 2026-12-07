@@ -9,6 +9,8 @@ taped out on TapeOut (`CreditPolicyGate`) reads eleven facts the contract measur
 | `app/` | The web app: Preact + viem, built into one HTML file for X Layer DeWEB |
 | `contracts/` | `TallyProtocol`, the TapeOut adapter, deploy scripts, Foundry tests |
 | `circuit/` | Generator and exhaustive check of the circuit (stdlib Python) |
+| `deploy-mainnet.sh`, `publish-deweb.sh` | One-command mainnet deploy; serving the page from the circuit's own DeWEB container |
+| `tally-brand-identity-kit/` | Logo, colours and type the app follows |
 | `tally-v4-master-package/` | The original spec and reference package, kept unchanged (its runbook and status notes predate this repo: follow this README) |
 
 ## For judges
@@ -17,17 +19,15 @@ The live app runs on X Layer mainnet; the page is one static file, served from G
 USDT with a faucet, so no real money is involved: you need OKX Wallet (or another EVM wallet) on X Layer and a little
 OKB for gas.
 
-<!-- Fill in after deploying, see "Deploy to X Layer mainnet". -->
 | | |
 |---|---|
 | App | [moudybk1.github.io/tallyx](https://moudybk1.github.io/tallyx/) |
 | On DeWEB | [10-2-101.tapekit.org/tally](https://10-2-101.tapekit.org/tally/), the same file stored on X Layer (DeWEB Launchpad). On a first visit open [10-2-101.tapekit.org](https://10-2-101.tapekit.org/) once: the gateway only loads its reader from the site root |
-| Demo video | `<link>` |
 | TallyProtocol | [`0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E`](https://www.oklink.com/x-layer/evm/address/0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E) |
 | Policy adapter | [`0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d`](https://www.oklink.com/x-layer/evm/address/0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d) |
 | Credit policy | TapeOut circuit `#14` on processor `0x39E44DbA62811E87fDe122CA4d6c082568a384D0` (TapeFun) |
 | Demo USDT | [`0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086`](https://www.oklink.com/x-layer/evm/address/0x48103C1acf1a77FF7D05Ca9909c8B0567DC64086) |
-| Credit line requests | `<Telegram or email>` |
+| Credit line requests | [Open an issue](https://github.com/moudybk1/tallyx/issues/new?title=Credit%20line%20request&body=Wallet%3A%20) with your wallet address |
 
 On a phone, open the app link in the browser inside the OKX app. The phone's own browser has no wallet.
 
@@ -53,8 +53,9 @@ so add a second account in OKX Wallet.
    the chain**, then **Accept**. Accepting reveals the document's SHA-256, which only the decrypted file gives.
 3. **Account A.** The circuit now approves tier 1, 70% for a new client, and the page says the client has no credit
    line. That is the fraud rule at work: the vault advances nothing against a wallet its owner has not vetted, or a
-   supplier could invoice a wallet it controls, which is exactly what account B is. Send account B's address to the
-   contact above and we set a credit line as soon as we see it. Then **Draw**: the advance lands in account A.
+   supplier could invoice a wallet it controls, which is exactly what account B is. Open a credit line request (link
+   above) with account B's address and we set a line as soon as we see it. Then **Draw**: the advance lands in account
+   A.
 4. **Account B.** Press **Get demo USDT**, then **Pay**. The vault keeps its fee, account A receives the rest of its
    reserve, and the client's record goes up. The record is the USDT of advances repaid on time, measured against the
    next invoice's 90% advance: from half of it the circuit gives 80%, from twice 90%. Measuring volume rather than
@@ -134,10 +135,10 @@ cd contracts && forge test
 cd contracts && XLAYER_RPC_URL=https://rpc.xlayer.tech forge test --match-contract TapeOutForkTest
 ```
 
-The real tape-out on a copy of X Layer mainnet, sending nothing: it mints the NAND, tapes out on TapeFun, then checks the
-circuit id, the shape and netlist the adapter pins, all 2,048 inputs through the live processor, and one advance from a
-vault bound to it. Without `XLAYER_RPC_URL` these three tests are skipped; with it in `contracts/.env` (below), plain
-`forge test` runs them too.
+The real tape-out on a copy of X Layer mainnet, sending nothing: it mints the NAND, tapes out on TapeFun, then checks
+the circuit id, the shape and netlist the adapter pins, all 2,048 inputs through the live processor, and one advance
+from a vault bound to it. Without `XLAYER_RPC_URL` these three tests are skipped; with it in `contracts/.env` (below),
+plain `forge test` runs them too.
 
 ```bash
 cd app && npm run check:abi
@@ -151,6 +152,12 @@ type-checks. The same checks, except the fork test, run on every push (`.github/
 TapeOut exists on mainnet only (chain 196), so there is no testnet step: run the fork test above first. Leave
 `--broadcast` off any `forge script` below to simulate it against mainnet first.
 
+The whole deploy is one command once `contracts/.env` holds `XLAYER_RPC_URL`, `TAPEOUT_CIRCUITS` and
+`TREASURY_ADDRESS`: `./deploy-mainnet.sh` asks for the deployer's private key (hidden as you paste it, never written),
+tapes out the circuit, deploys, writes the circuit id and addresses into `contracts/.env` and `app/.env.production`,
+builds the page, and skips any step already done when run again. The scripts also sign without a key in the env, with
+any forge wallet option (`--browser`, `--account`). The steps it runs, by hand:
+
 Put an RPC in `contracts/.env` (git ignores it, Foundry reads it): your own endpoint, or the public
 `https://rpc.xlayer.tech`. The commands below reach it as `--rpc-url xlayer`.
 
@@ -158,10 +165,11 @@ Put an RPC in `contracts/.env` (git ignores it, Foundry reads it): your own endp
 XLAYER_RPC_URL=https://...
 ```
 
-The deployer becomes the vault's owner. It needs a little OKB (about 0.02 covers the tape-out, the deploy and the
-verification at X Layer's gas price) and must be a plain key: NAND transistors are ERC-1155 tokens, which an address
-with code, such as an EIP-7702 smart-account delegation, refuses. `cast code <deployer> --rpc-url xlayer` must print
-`0x`. Type keys in rather than writing them in a command, so they stay out of shell history and files:
+The deployer becomes the vault's owner. It needs a little OKB (about 0.003 covers the tape-out and the deploy: the
+mainnet deploy cost 0.0021 OKB, nearly all of it TapeOut's fees) and must be a plain key: NAND transistors are
+ERC-1155 tokens, which an address with code, such as an EIP-7702 smart-account delegation, refuses. `cast code
+<deployer> --rpc-url xlayer` must print `0x`. Type keys in rather than writing them in a command, so they stay out of
+shell history and files:
 
 ```bash
 cd contracts
@@ -195,14 +203,14 @@ forge verify-contract <address> src/TallyProtocol.sol:TallyProtocol --guess-cons
 Build the page:
 
 ```bash
-cd ../app && cp .env.example .env
+cd ../app && cp .env.example .env.production
 ```
 
-In `app/.env` set `VITE_TALLY_PROTOCOL`, `VITE_USDT_ADDRESS` (the "USDT token" line) and, for MockUSDT,
-`VITE_ENABLE_MOCK_FAUCET=true`. Optional: `VITE_DEWEB_BASE_URL`, and your own `VITE_XLAYER_RPC_URL`, which is tried
-before the public RPCs. It is baked into the public page, so use a keyed URL only if the provider restricts the key to
-your DeWEB domain; wallets are never given it. Check the token matches the vault (the page also warns if it does not),
-then build:
+In `app/.env.production` (read by `npm run build` only, so `npm run dev` keeps its local chain) set
+`VITE_TALLY_PROTOCOL`, `VITE_USDT_ADDRESS` (the "USDT token" line) and, for MockUSDT, `VITE_ENABLE_MOCK_FAUCET=true`.
+Optional: `VITE_DEWEB_BASE_URL`, and your own `VITE_XLAYER_RPC_URL`, which is tried before the public RPCs. It is
+baked into the public page, so use a keyed URL only if the provider restricts the key to your DeWEB domain; wallets
+are never given it. Check the token matches the vault (the page also warns if it does not), then build:
 
 ```bash
 cast call <TallyProtocol> "usdt()(address)" --rpc-url https://rpc.xlayer.tech
@@ -227,8 +235,9 @@ while true; do TALLY_PROTOCOL=<TallyProtocol> forge script script/FlagOverdue.s.
 Or let GitHub run it: `.github/workflows/keeper.yml` does the same every 5 minutes (GitHub can start a run a few
 minutes late). In the repository's Settings > Secrets and variables > Actions, add the secret `KEEPER_PRIVATE_KEY` (a
 wallet used only for this, with a little OKB) and the variable `TALLY_PROTOCOL`; optionally a keyed RPC URL as the
-secret `XLAYER_RPC_URL`. Until `TALLY_PROTOCOL` is set the job is skipped. Then press **Run workflow** on the Actions tab once
-and check the log says `Invoices flagged overdue: 0`. GitHub pauses scheduled workflows after 60 days without a commit.
+secret `XLAYER_RPC_URL`. Until `TALLY_PROTOCOL` is set the job is skipped. Then press **Run workflow** on the Actions
+tab once and check the log says `Invoices flagged overdue: 0`. GitHub pauses scheduled workflows after 60 days without
+a commit.
 
 Circuit and admin, from `contracts/` with the deployer key exported:
 
@@ -244,39 +253,42 @@ Circuit and admin, from `contracts/` with the deployer key exported:
 
 ### Before judging
 
-Judges see an empty vault unless it is seeded. The owner is the deployer address: import its key into a browser wallet
-to use the **Credit policy** page, or set lines with cast (6 decimals, so `25000000000` is 25,000 USDT; `DEMO_CLIENT`
-already has 25,000):
+Judges see an empty vault unless it is seeded. One run of `script/SeedVault.s.sol` seeds it with demo USDT: the owner
+deposits 10,000 USDT and gives a client wallet a 25,000 USDT credit line; three 400 USDT invoices are advanced and
+repaid at once, so that client's on-time record (280 + 320 + 320 USDT) reaches the 90% tier; two more stay open, one
+accepted and one advanced. The client wallet only signs its acceptances, and gets 0.0002 OKB for gas if it has none.
 
 ```bash
-cast send <TallyProtocol> "setClientCreditLimit(address,uint256)" <client> 25000000000 --rpc-url xlayer --private-key $DEPLOYER_PRIVATE_KEY
+cd contracts && read -rs DEPLOYER_PRIVATE_KEY && read -rs CLIENT_PRIVATE_KEY && export DEPLOYER_PRIVATE_KEY CLIENT_PRIVATE_KEY
+TALLY_PROTOCOL=<TallyProtocol> forge script script/SeedVault.s.sol:SeedVault --rpc-url xlayer --broadcast --slow
 ```
 
-With the owner as supplier and two client wallets you control:
+Then start the keeper, verify the contracts on OKLink (`forge verify-contract`, above), record the demo video (script
+in `tally-v4-master-package/docs/08`, section 4) and fill in the table under "For judges". While judging runs, answer
+the credit line requests: one line per judge wallet (2,000 USDT covers the suggested invoices), set on the **Credit
+policy** page from the owner's wallet, or with cast (6 decimals, so `2000000000` is 2,000 USDT):
 
-1. Give both clients a credit line, and deposit 2,000 demo USDT on **Vault**.
-2. Season one client: three 400 USDT invoices to it, each with a different document, each drawn and paid at once. It
-   repays 280 + 320 + 320 = 920 USDT on time, over twice the 360 advance of a 400 invoice, so it now gets 90%; the
-   other client 70%.
-3. Leave two invoices open for judges to look at: one accepted but not drawn, one drawn but not paid.
-4. Start the keeper, and check every contract shows as verified on OKLink.
-5. Record the demo video (script in `tally-v4-master-package/docs/08`, section 4; after seeding the invoice numbers start
-   higher than #001), then top the vault up to about 10,000 so several judges can draw at once without reaching the 85%
-   cap. Freezing the circuit after recording is optional and final.
-6. Fill the table under "For judges", push the repo and set its GitHub homepage to the DeWEB URL. While judging runs,
-   watch the contact channel: each request is one credit line (2,000 USDT per judge wallet covers the suggested
-   invoices).
+```bash
+cast send <TallyProtocol> "setClientCreditLimit(address,uint256)" <client> 2000000000 --rpc-url xlayer --private-key $DEPLOYER_PRIVATE_KEY
+```
 
 ## What is and is not verified
 
-Verified on a local chain through the real UI: deposit, register (encrypt, file handoff, link), document check, accept,
-dispute, every circuit verdict and tier, draw, on-time and late payment, overdue mark-down, write-off, recovery,
-withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 36 of 36, two
-of them fuzzing the share accounting. The fork test passes against the live TapeOut processor on X Layer: the circuit
-gets the id the tape-out script prints (TapeOut's `nextId()` names the newest circuit, so ours is the one after), its
-netlist matches the pin byte for byte, and its answers match the reference on all 2,048 inputs.
+Verified on a local chain through the real UI: deposit, register (encrypt, file handoff, link), document check,
+accept, dispute, every circuit verdict and tier, draw, on-time and late payment, overdue mark-down, write-off,
+recovery, withdrawals, input validation, narrow screens, and the production single-file build. Contract tests: 39,
+three of them against a fork of X Layer mainnet and two fuzzing the share accounting. The fork test passes against the
+live TapeOut processor on X Layer: the circuit gets the id the tape-out script prints (TapeOut's `nextId()` names the
+newest circuit, so ours is the one after), its netlist matches the pin byte for byte, and its answers match the
+reference on all 2,048 inputs.
 
-Not run from here: the mainnet tape-out and deployment (they need your key and OKB) and the DeWEB upload.
+Done on X Layer mainnet on 7–8 Dec 2026 with these scripts: the tape-out (circuit #14 on TapeFun) and the deploy
+(addresses at the top), the keeper workflow (its first run flagged nothing, as it should), and the page on GitHub
+Pages and on DeWEB. The DeWEB copy went up through the free DeWEB
+Launchpad; when its relayer ran out of gas half way, `script/ResumeLaunchpad.s.sol` (the `finish-deweb-upload`
+workflow) wrote the missing chunks, which LaunchpadV2 lets any wallet do within the hour of the signed session.
+`./publish-deweb.sh` would instead serve the page from circuit #14's own container (a one-time 0.08 OKB), rehearsed on a
+mainnet fork only.
 
 ## Where the app departs from the reference package
 

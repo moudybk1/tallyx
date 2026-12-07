@@ -36,14 +36,18 @@ contract ResumeLaunchpad is Script {
         (,, bytes32 hash,,) = REGISTRY.fileInfo(CONTAINER, string.concat(folder, "/index.html"));
         require(block.timestamp < expires, "The upload session has expired: launch again from the Launchpad page");
         require(total == site.length && hash == sha256(site), "app/dist/index.html is not the file that was signed");
-        require(written % CHUNK == 0, "The upload stopped inside a chunk");
+        // every chunk but the last is full, so a stop between chunks leaves `written` on a chunk boundary, unless all of
+        // them are in and only finish is missing
+        require(written == total || written % CHUNK == 0, "The upload stopped inside a chunk");
         console2.log("Bytes written / total:", written, total);
 
         uint256 key = vm.envOr("DEPLOYER_PRIVATE_KEY", uint256(0));
         if (key != 0) vm.startBroadcast(key);
         else vm.startBroadcast();
-        for (uint256 i = written / CHUNK; i * CHUNK < site.length; i++) {
-            LAUNCHPAD.appendChunk(folder, "index.html", i, slice(site, i));
+        if (written < total) {
+            for (uint256 i = written / CHUNK; i * CHUNK < site.length; i++) {
+                LAUNCHPAD.appendChunk(folder, "index.html", i, slice(site, i));
+            }
         }
         LAUNCHPAD.finish(folder);
         vm.stopBroadcast();

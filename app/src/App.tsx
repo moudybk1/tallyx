@@ -76,22 +76,26 @@ export function App() {
   current.current = { account, selectedId, view };
   const generation = useRef(0);
 
-  const refresh = useCallback(async () => {
-    if (!isConfigured()) return;
+  /** Re-reads the chain; false when a newer refresh superseded this one and its result was dropped. */
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (!isConfigured()) return true;
     const mine = ++generation.current;
     try {
       const { account, selectedId, view } = current.current;
       const s = await readSnapshot(account, view === 'invoice' ? selectedId : null);
-      if (mine !== generation.current) return; // a newer refresh superseded this one
+      if (mine !== generation.current) return false; // a newer refresh superseded this one
       // the detail first, so a new status never shows beside the old status's circuit panel
       const inv = view === 'invoice' ? s.invoices.find((i) => Number(i.id) === selectedId) : undefined;
       const d = inv ? await readDetail(inv) : null;
-      if (mine !== generation.current) return;
+      if (mine !== generation.current) return false;
       setSnap(s);
       setRpcError('');
       if (d) setDetail(d);
+      return true;
     } catch (err) {
-      if (mine === generation.current) setRpcError(explain(err));
+      if (mine !== generation.current) return false;
+      setRpcError(explain(err));
+      return true;
     }
   }, []);
 
@@ -234,7 +238,9 @@ export function App() {
     try {
       const result = await action(setBusy, account);
       setBusy('Reading the result from the chain');
-      await refresh(); // until the new state is read, the old status's buttons would offer the same action again
+      // until the new state is on screen, the old status's buttons would offer the same action again; a timer or page
+      // change can start a newer read that drops this one, so read until one lands
+      for (let i = 0; i < 4 && !(await refresh()); i++);
       setNotice(typeof result === 'string' ? { tone: 'ok', text: result } : result);
       return true;
     } catch (err) {

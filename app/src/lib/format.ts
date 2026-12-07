@@ -19,7 +19,7 @@ export const fmtPct = (bps: bigint | number) => `${(Number(bps) / 100).toFixed(2
 export const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 export const sameAddr = (a?: string | null, b?: string | null) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 /** 0x and 40 hex characters; a mixed-case address must also match its checksum, so a typo in a pasted one is caught. */
-export const isAddress40 = (s: string) => isAddress(s.trim());
+export const isAddress40 = (s: string) => isAddress(s.trim()) || /^0x[0-9A-F]{40}$/.test(s.trim());
 
 export function fmtDate(ts: bigint | number): string {
   return new Date(Number(ts) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });

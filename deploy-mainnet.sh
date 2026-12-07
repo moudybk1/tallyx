@@ -10,8 +10,13 @@ set -euo pipefail
 cd "$(dirname "$0")/contracts"
 LOG=$(mktemp -d)
 
-get_env() { grep -E "^$2=" "$1" | head -1 | cut -d= -f2-; }
-set_env() { python3 -c 'import re,sys; f,k,v=sys.argv[1:]; s=open(f).read(); open(f,"w").write(re.sub(rf"(?m)^{k}=.*$", f"{k}={v}", s))' "$@"; }
+get_env() { grep -E "^$2=" "$1" 2>/dev/null | head -1 | cut -d= -f2- || true; }
+# sets KEY=value in an env file: replaces the line, or adds it (and the file) when missing
+set_env() {
+  python3 -c 'import os,re,sys; f,k,v=sys.argv[1:]; s=open(f).read() if os.path.exists(f) else ""
+s,n=re.subn(rf"(?m)^{k}=.*$", lambda m: f"{k}={v}", s)
+open(f,"w").write(s if n else s + ("" if s.endswith("\n") or not s else "\n") + f"{k}={v}\n")' "$@"
+}
 
 read -rsp "Deployer private key (hidden, not saved): " DEPLOYER_PRIVATE_KEY; echo
 export DEPLOYER_PRIVATE_KEY
@@ -37,8 +42,12 @@ U=$(cast call "$T" 'usdt()(address)' --rpc-url xlayer)
 echo "TallyProtocol $T, USDT token $U"
 
 echo "== 3/3 Build the page"
+set_env ../app/.env.production VITE_XLAYER_CHAIN_ID 196
 set_env ../app/.env.production VITE_TALLY_PROTOCOL "$T"
 set_env ../app/.env.production VITE_USDT_ADDRESS "$U"
+# MockUSDT (the judging demo) has a public faucet; real USD₮0 does not
+if cast call "$U" 'faucet(uint256)' 0 --rpc-url xlayer >/dev/null 2>&1; then FAUCET=true; else FAUCET=false; fi
+set_env ../app/.env.production VITE_ENABLE_MOCK_FAUCET "$FAUCET"
 (cd ../app && npm run build)
 grep -qi "$T" ../app/dist/index.html || { echo "The build does not contain $T"; exit 1; }
 echo

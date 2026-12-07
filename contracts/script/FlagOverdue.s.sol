@@ -19,7 +19,7 @@ contract FlagOverdue is Script {
         console2.log("Invoices flagged overdue:", flagged);
     }
 
-    // ponytail: reads every invoice on each run; past a few thousand, keep a cursor or read InvoiceMarkedOverdue logs.
+    // Limitation: reads every invoice on each run; past a few thousand, keep a cursor or read InvoiceMarkedOverdue logs.
     function flagAll(TallyProtocol tally) public returns (uint256 flagged) {
         uint256 total = tally.nextInvoiceId() - 1;
         for (uint256 start = 1; start <= total; start += 50) {
