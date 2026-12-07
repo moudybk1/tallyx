@@ -475,10 +475,14 @@ export function App() {
           <section class="scene" id="how" data-scene>
             <div class="copy at-right">
               <h2>How an advance is made</h2>
-              <p>The supplier registers the invoice. Its document is encrypted in this browser, and only its fingerprint goes on chain.</p>
               <p>
-                The client accepts with proof of the same document. The circuit then reads eleven facts about the invoice and the client, and answers: no advance, or 70, 80 or 90% of
-                the face value, paid from the vault at once.
+                The supplier registers the invoice. Its document is encrypted in this browser and only its fingerprint goes on chain; the client gets a payment link that
+                carries the key.
+              </p>
+              <p>
+                The client accepts with proof of the same document, or disputes it. The circuit then reads eleven facts about the invoice and the client, and answers: no
+                advance, or 70, 80 or 90% of the face value, paid from the vault at once. When the client pays, the vault takes back its advance and fee, and the supplier
+                gets the rest.
               </p>
               <h3>
                 Runs on <Star />
@@ -488,13 +492,36 @@ export function App() {
                 {live && <li>TapeOut</li>}
                 <li>USDT</li>
               </ul>
+              <button class="more" onClick={() => go('guide')}>
+                Read the guide, step by step…
+              </button>
+            </div>
+          </section>
+
+          <section class="scene" id="policy" data-scene>
+            <div class="copy at-right">
+              <h2>Who sets the rate</h2>
+              <p>
+                Not a person: the client's record. Paying on time lifts its advance from 70 to 80 to 90%; a late payment lowers it, a default refuses it. The vault owner only
+                sets each client's credit line.
+              </p>
+              <h3>
+                Ask it yourself <Star />
+              </h3>
+              <p>All 2,048 input combinations are open: the same free call the vault makes before every advance.</p>
+              <button class="more" onClick={() => go('policy')}>
+                Open the credit policy…
+              </button>
             </div>
           </section>
 
           <section class="scene" id="the-vault" data-scene>
             <div class="copy at-right">
               <h2>The vault</h2>
-              <p>Depositors fund the advances and earn the fee on every one. No more than 85% of the vault is out in advances at any time.</p>
+              <p>
+                Depositors fund the advances and earn a fee on every one: 1.5% of the face value for an invoice due within 30 days, 2.8% within 60. No more than 85% of the
+                vault is out in advances, and deposits pause while an overdue advance is marked down.
+              </p>
               <h3>
                 Right now <Star />
               </h3>
@@ -514,6 +541,14 @@ export function App() {
                 <div>
                   <dt>Share price</dt>
                   <dd>{snap ? fmtSharePrice(snap.metrics.sharePrice) : '–'}</dd>
+                </div>
+                <div>
+                  <dt>Fees to depositors, USDT</dt>
+                  <dd>{snap ? fmtUsdt(snap.metrics.yieldDist) : '–'}</dd>
+                </div>
+                <div>
+                  <dt>Invoices registered</dt>
+                  <dd>{snap ? String(snap.metrics.invoiceCount) : '–'}</dd>
                 </div>
               </dl>
               <button class="more" onClick={() => go('vault')}>
@@ -736,6 +771,7 @@ function sheetOf(snap: Snapshot): Sheet | null {
 const CHAPTERS: [string, string][] = [
   ['start', 'Intro'],
   ['how', 'How it works'],
+  ['policy', 'Credit policy'],
   ['the-vault', 'Vault'],
 ];
 

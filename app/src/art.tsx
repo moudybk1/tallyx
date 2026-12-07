@@ -28,18 +28,20 @@ const TIERS: Chip[] = [
 ];
 const CHIPS = [POLICY, ...TIERS];
 
-// home: hero (the invoice), how (invoice to circuit), vault (the tiers). The fourth shot is the one behind
-// every page inside the app.
+// home: hero (the invoice), how (invoice to circuit), credit policy (the tiers), vault (all of it, from further
+// back). The last shot is the one behind every page inside the app.
 const WIDE: Shot[] = [
   { at: [0, 0], dist: 8.6, yaw: 16, pitch: 52, sx: 0.28, sy: 0.6 },
   { at: [2.9, 0.6], dist: 12.6, yaw: -14, pitch: 48, sx: 0.56, sy: 0.3 },
   { at: T, dist: 8.1, yaw: -16, pitch: 31, sx: 0.31, sy: 0.56 },
+  { at: [6, -3.2], dist: 17, yaw: 24, pitch: 46, sx: 0.24, sy: 0.42 },
   { at: [-9.5, 3], dist: 14, yaw: 8, pitch: 54, sx: 0.5, sy: 0.5 },
 ];
 const NARROW: Shot[] = [
   { at: [0, 0], dist: 13.4, yaw: 12, pitch: 56, sx: 0.5, sy: 0.45 }, // the sheet between the headline and the words
   { at: [3.2, 0.5], dist: 16.5, yaw: -50, pitch: 50, sx: 0.6, sy: 0.22 }, // the bus runs away from the viewer
   { at: T, dist: 9.5, yaw: -14, pitch: 34, sx: 0.5, sy: 0.33 },
+  { at: [4.6, -2.6], dist: 21, yaw: 4, pitch: 50, sx: 0.5, sy: 0.3 },
   { at: [-9.5, 3], dist: 16, yaw: 8, pitch: 56, sx: 0.5, sy: 0.45 },
 ];
 
@@ -739,7 +741,7 @@ export function Board({ home, sheet }: { home: boolean; sheet: Sheet | null }) {
     /** Where the scroll says the camera should be. */
     const target = (): Shot => {
       const shots = canvas.clientWidth < 760 || canvas.clientWidth < canvas.clientHeight * 0.9 ? NARROW : WIDE; // phones and portrait tablets
-      if (!homeRef.current) return shots[3];
+      if (!homeRef.current) return shots[shots.length - 1];
       const scenes = document.querySelectorAll<HTMLElement>('[data-scene]');
       let p = 0;
       scenes.forEach((el, i) => {
