@@ -221,6 +221,9 @@ const PAGE_ICONS = {
   new: 'M10 17.25H4.75V2.75h6.75l3.75 3.5V10M11.5 2.75v3.5h3.75M15 12.25v5.5M12.25 15h5.5', // a sheet and a plus
   vault: 'M3.25 4.25h13.5v11.5H3.25ZM5.5 15.75v1.5M14.5 15.75v1.5M10 5.75v1M10 13.25v1M5.75 10h1M13.25 10h1', // a safe
   policy: 'M6 6h8v8H6ZM8.5 3v3M11.5 3v3M8.5 14v3M11.5 14v3M3 8.5h3M3 11.5h3M14 8.5h3M14 11.5h3', // the circuit's chip
+  guide: 'M3 4.25h4.5c1.4 0 2.5 1.1 2.5 2.5v10c0-.95-.8-1.75-1.75-1.75H3ZM17 4.25h-4.5c-1.4 0-2.5 1.1-2.5 2.5v10c0-.95.8-1.75 1.75-1.75H17Z', // an open book
+  wallet: 'M3.25 5.75h13.5v10.5H3.25ZM3.25 8.75h13.5M12.5 12.25h1.5', // for the folded sidebar
+  fold: 'M9.5 5.5 5 10l4.5 4.5M15 5.5 10.5 10l4.5 4.5', // folds the sidebar; turned around to unfold it
 };
 
 export function PageIcon({ page }: { page: keyof typeof PAGE_ICONS }) {

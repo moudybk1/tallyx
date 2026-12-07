@@ -15,9 +15,10 @@ import { InvoiceView } from './views/InvoiceView';
 import { Register } from './views/Register';
 import { Vault } from './views/Vault';
 import { PolicyView } from './views/PolicyView';
+import { Guide } from './views/Guide';
 
 /** 'home' is the landing page; every other view is inside the app. */
-export type View = 'home' | 'ledger' | 'invoice' | 'new' | 'vault' | 'policy';
+export type View = 'home' | 'ledger' | 'invoice' | 'new' | 'vault' | 'policy' | 'guide';
 
 /** Every action resolves to true once its transaction is confirmed, false if it failed or was cancelled. */
 export type Actions = {
@@ -47,6 +48,14 @@ type Notice = { tone: Tone; text: string; tx?: Hex; link?: { href: string; label
 
 const REFRESH_MS = 12_000;
 const IN_APP = 'tally.inApp'; // sessionStorage: a reload inside the app stays in the app
+const FOLDED = 'tally.sideFolded'; // localStorage: the sidebar stays folded across visits
+
+/** The sidebar's pages, in groups; the short name is for the row of tabs on a phone. */
+const SIDE_GROUPS: [string, [Exclude<View, 'home' | 'invoice'>, string, string?][]][] = [
+  ['Factoring', [['ledger', 'Invoices'], ['new', 'New invoice', 'New']]],
+  ['Protocol', [['vault', 'Vault'], ['policy', 'Credit policy', 'Policy']]],
+  ['Help', [['guide', 'Guide']]],
+];
 
 function resumed(): boolean {
   try {
@@ -182,6 +191,21 @@ export function App() {
   // the scene in view on the landing page, for the index down the right edge
   const home = view === 'home';
   const [scene, setScene] = useState(0);
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(FOLDED) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const fold = () => {
+    setFolded(!folded);
+    try {
+      localStorage.setItem(FOLDED, folded ? '' : '1');
+    } catch {
+      /* see resumed() */
+    }
+  };
   useEffect(() => {
     if (!home) return;
     const onScroll = () => {
@@ -385,12 +409,6 @@ export function App() {
   // ------------------------------------------------------------------ render
   const shell: Shell = { account, busy, connect, open, go };
   const selected = snap?.invoices.find((i) => Number(i.id) === selectedId);
-  const pages: [View & Parameters<typeof PageIcon>[0]['page'], string][] = [
-    ['ledger', 'Invoices'],
-    ['new', 'New invoice'],
-    ['vault', 'Vault'],
-    ['policy', 'Credit policy'],
-  ];
   const txUrl = notice?.tx ? explorerUrl('tx', notice.tx) : null;
   const live = policy?.live !== false;
   const foot = (
@@ -505,41 +523,85 @@ export function App() {
           </section>
         </>
       ) : (
-        <div class="app">
-          <aside class="side">
-            <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
-              <TallyLogo />
-            </button>
+        <div class={`app ${folded ? 'side-folded' : ''}`}>
+          <aside class={`side ${folded ? 'folded' : ''}`}>
+            <div class="side-head">
+              <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
+                {folded ? <TallyMark size={30} /> : <TallyLogo />}
+              </button>
+              <button class="side-fold" onClick={fold} aria-expanded={!folded} aria-label={folded ? 'Show the sidebar' : 'Fold the sidebar'} title={folded ? 'Show the sidebar' : 'Fold the sidebar'}>
+                <PageIcon page="fold" />
+              </button>
+            </div>
             <nav class="side-nav" aria-label="Pages">
-              {pages.map(([v, label]) => (
-                <button key={v} onClick={() => go(v)} aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}>
-                  <PageIcon page={v} />
-                  {label}
-                  {v === 'ledger' && snap && <span class="num">{snap.invoices.length}</span>}
-                </button>
+              {SIDE_GROUPS.map(([group, items]) => (
+                <div class="side-group" key={group}>
+                  <p class="side-label">{group}</p>
+                  {items.map(([v, label, short]) => (
+                    <button
+                      key={v}
+                      onClick={() => go(v)}
+                      title={folded ? label : undefined}
+                      aria-label={label}
+                      aria-current={view === v || (v === 'ledger' && view === 'invoice') ? 'page' : undefined}
+                    >
+                      <PageIcon page={v} />
+                      <span class="side-text" data-short={short}>
+                        {label}
+                      </span>
+                      {v === 'ledger' && snap && <span class="num count">{snap.invoices.length}</span>}
+                    </button>
+                  ))}
+                </div>
               ))}
             </nav>
+            {snap && (
+              <section class="side-vault" aria-label="The vault right now">
+                <p class="side-label">Vault now</p>
+                <dl>
+                  <div>
+                    <dt>Liquid</dt>
+                    <dd class="num">{fmtUsdt(snap.metrics.availLiq)}</dd>
+                  </div>
+                  <div>
+                    <dt>In advances</dt>
+                    <dd class="num">{fmtPct(snap.metrics.utilBps)}</dd>
+                  </div>
+                </dl>
+                <div
+                  class="meter"
+                  role="meter"
+                  aria-label="Share of the vault out in advances, against the 85% cap"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Number(snap.metrics.utilBps) / 100}
+                >
+                  <i style={{ width: `${Math.min(100, Number(snap.metrics.utilBps) / 100)}%` }} />
+                  <b title="New advances stop at 85%" />
+                </div>
+                <dl>
+                  <div>
+                    <dt>Share price</dt>
+                    <dd class="num">{fmtSharePrice(snap.metrics.sharePrice)}</dd>
+                  </div>
+                </dl>
+              </section>
+            )}
             <div class="side-foot">
-              {policy && (
-                <p class="side-net">
-                  {chain.name}
-                  <br />
-                  {policy.live ? <>TapeOut circuit <span class="num">#{String(policy.circuitId)}</span></> : 'Stand-in policy contract'}
-                </p>
-              )}
               {APP_CONFIG.enableFaucet && account && (
-                <button class="tag" disabled={!!busy} onClick={() => actions.faucet()}>
+                <button class="tag faucet" disabled={!!busy} onClick={() => actions.faucet()} title="10,000 demo USDT to your wallet">
                   Get<span class="hide-narrow"> demo</span> USDT
                 </button>
               )}
-              <button class={`tag wallet ${account || !walletKnown ? '' : 'lit'}`} onClick={connect} title={account ?? undefined}>
+              <button class={`tag wallet ${account || !walletKnown ? '' : 'lit'}`} onClick={connect} title={account ?? 'Connect wallet'}>
+                <PageIcon page="wallet" />
                 {account ? (
-                  <>
+                  <span class="wallet-text">
                     <span class="num">{shortAddr(account)}</span>
                     {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
-                  </>
+                  </span>
                 ) : (
-                  'Connect wallet'
+                  <span class="wallet-text">Connect wallet</span>
                 )}
               </button>
             </div>
@@ -569,6 +631,8 @@ export function App() {
                   <Vault shell={shell} snap={snap} actions={actions} />
                 ) : view === 'policy' ? (
                   <PolicyView shell={shell} snap={snap} policy={policy} actions={actions} />
+                ) : view === 'guide' ? (
+                  <Guide shell={shell} />
                 ) : view === 'invoice' ? (
                   <InvoiceView
                     key={`${selectedId ?? 0}:${linkKey.invoiceId === selectedId ? linkKey.keyFragment : ''}`}
@@ -639,6 +703,7 @@ function docRef(view: View, id: number | null, snap: Snapshot): string {
   if (view === 'new') return 'New invoice, draft';
   if (view === 'vault') return 'Vault statement';
   if (view === 'policy') return 'Credit policy';
+  if (view === 'guide') return 'Guide';
   const n = snap.invoices.length;
   return `Ledger, ${n} invoice${n === 1 ? '' : 's'}`;
 }

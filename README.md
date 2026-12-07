@@ -350,6 +350,9 @@ contract:
 - A decrypted document is saved as `invoice-<id>.<pdf|png|jpg>`, named from its checked type, never from the
   supplier's file name, which is no longer stored.
 - The page reads the vault's token and warns when its build points at another one.
+- A **Guide** page walks through a full round (register, accept, draw, pay), the fees with a worked example, every
+  verdict code and what to do about it. The sidebar groups the pages, shows the vault's liquidity and how close it is
+  to the 85% cap, and folds to a rail of icons.
 - The ledger links each invoice's latest transaction (its payment, advance or registration) to OKLink. The public RPCs
   return logs for at most 100 blocks, so instead of scanning from the deploy the page aims one query at the step's block,
   found from the time the contract keeps for it (X Layer makes one block a second), and keeps the hash in the browser.
