@@ -8,6 +8,7 @@ import { buildDewebInvoiceUrl, decryptInvoiceBlob, docCommitmentOf } from '../li
 import { daysLate, fmtDate, fmtUsdt, relativeDue, sameAddr } from '../lib/format';
 import { deliverHandoff, loadEncryptedBlob, needsFile, recallKey, storageLabel, type Handoff } from '../lib/storage';
 import { ST, type Detail, type Invoice, type Policy, type Snapshot } from '../lib/tally';
+import { Pixel } from '../art';
 
 const GRACE_SECONDS = 30n * 86_400n; // TallyProtocol.DEFAULT_GRACE_PERIOD
 
@@ -62,7 +63,7 @@ export function InvoiceView(p: Props) {
       <div class="page-head">
         <div>
           <h1>
-            Invoice #{String(inv.id)}
+            <Pixel text={`Invoice #${inv.id}`} />
           </h1>
           <p class="sub">
             <State {...invoiceState(inv, snap.now)} />
@@ -150,7 +151,7 @@ export function InvoiceView(p: Props) {
             )}
           </div>
 
-          <aside class="panel rail" aria-label="Credit-policy circuit">
+          <aside class="panel strong rail" aria-label="Credit-policy circuit">
             <CircuitRail inv={inv} detail={detail} policy={p.policy} open={open} shell={shell} />
           </aside>
 

@@ -133,9 +133,10 @@ docs led to a wrong result, the app follows the contract:
   supplier cannot run a page inside the app through a crafted file.
 - The credit-line limit, which the contract enforces but the reference UI never showed, is explained before a draw.
 - Withdrawals can be partial. Withdrawing everything reverts while part of the vault is out in advances.
-- The look is not the "Institutional Clearinghouse" of `docs/07`. The app is dark, with a lit chip on the home screen
-  and orange for primary actions. Titles use Silkscreen, an open-licence pixel typeface bundled into the page, so
-  there are still no external requests for fonts or images.
+- The look is not the "Institutional Clearinghouse" of `docs/07`. It follows the Raven site: a black board with a lit
+  chip, bitmap titles, and the working content on a grey card under an orange bar. The chip and the titles are drawn
+  in the page (titles from the reader's own system fonts), so there are still no font or image files and no external
+  requests for them.
 - Circuit bits are marked by whether they block the advance, not by whether they are 0. For three inputs 0 is the good
   value, and "already advanced" is not an error on an invoice that is advanced.
 - `optional-phase2-ops` still validates the old V2 file format and was left out.

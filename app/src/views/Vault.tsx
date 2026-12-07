@@ -4,6 +4,7 @@ import type { Actions, Shell } from '../App';
 import { Field, inputValue } from '../components';
 import { daysLate, fmtPct, fmtSharePrice, fmtUsdt, parseUsdt } from '../lib/format';
 import { ST, type Snapshot } from '../lib/tally';
+import { Pixel } from '../art';
 
 export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; actions: Actions }) {
   const { account, busy } = shell;
@@ -34,7 +35,7 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
     <>
       <div class="page-head">
         <h1>
-          Vault
+          <Pixel text="Vault" />
         </h1>
       </div>
       <div class="cols">

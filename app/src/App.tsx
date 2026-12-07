@@ -8,7 +8,7 @@ import { deliverHandoff, packHandoff, rememberKey, type Handoff } from './lib/st
 import { explain } from './lib/errors';
 import { fmtPct, fmtSharePrice, fmtUsdt, shortAddr } from './lib/format';
 import { TALLY_ABI } from './lib/abi';
-import { Chip } from './art';
+import { Chip, Pixel, Star } from './art';
 import { TallyMark, type Tone } from './components';
 import { Ledger } from './views/Ledger';
 import { InvoiceView } from './views/InvoiceView';
@@ -287,7 +287,7 @@ export function App() {
   const nav: [View, string][] = [
     ['ledger', 'Invoices'],
     ['vault', 'Vault'],
-    ['policy', 'Credit policy'],
+    ['policy', 'Policy'],
   ];
   const txUrl = notice?.tx ? explorerUrl('tx', notice.tx) : null;
 
@@ -340,12 +340,15 @@ export function App() {
 
       {view === 'ledger' && isConfigured() && (
         <section class="hero">
-          <div class="hero-art">
-            <Chip />
-          </div>
+          <Chip />
           <div class="hero-in">
+            <h1 class="headline">
+              <Pixel text="Advancing" serif /> <Pixel text="invoices" />
+              <br /> <Pixel text="by a circuit" />
+              <Star />
+            </h1>
             <div class="hero-copy">
-              <h1>Invoices advanced by a circuit</h1>
+              <h2>This is Tally</h2>
               <p>
                 A supplier registers an invoice and the client accepts it on chain. A 94-gate circuit{policy && !policy.live ? ' policy' : ' taped out on TapeOut'} then decides
                 whether the vault advances 70, 80 or 90% of it.
@@ -354,8 +357,8 @@ export function App() {
                 <button class="btn primary" onClick={() => go('new')}>
                   Register an invoice
                 </button>
-                <button class="btn" onClick={() => go('policy')}>
-                  Ask the circuit
+                <button class="more" onClick={() => document.querySelector('.card')?.scrollIntoView({ behavior: 'smooth' })}>
+                  Scroll to the invoices…
                 </button>
               </div>
             </div>
@@ -417,32 +420,34 @@ export function App() {
           </div>
         )}
 
-        {!isConfigured() ? (
-          <Setup />
-        ) : !snap ? (
-          <Loading failed={!!rpcError} />
-        ) : view === 'new' ? (
-          <Register shell={shell} snap={snap} onSubmit={actions.register} />
-        ) : view === 'vault' ? (
-          <Vault shell={shell} snap={snap} actions={actions} />
-        ) : view === 'policy' ? (
-          <PolicyView shell={shell} snap={snap} policy={policy} actions={actions} />
-        ) : view === 'invoice' ? (
-          <InvoiceView
-            key={selectedId ?? 0}
-            shell={shell}
-            snap={snap}
-            invoice={selected}
-            invoiceId={selectedId}
-            detail={detail && selected && detail.id === selected.id ? detail : null}
-            policy={policy}
-            linkKey={linkKey.invoiceId === selectedId ? linkKey.keyFragment : ''}
-            handoff={selectedId ? handoffs.get(selectedId) : undefined}
-            actions={actions}
-          />
-        ) : (
-          <Ledger shell={shell} snap={snap} />
-        )}
+        <div class="card">
+          {!isConfigured() ? (
+            <Setup />
+          ) : !snap ? (
+            <Loading failed={!!rpcError} />
+          ) : view === 'new' ? (
+            <Register shell={shell} snap={snap} onSubmit={actions.register} />
+          ) : view === 'vault' ? (
+            <Vault shell={shell} snap={snap} actions={actions} />
+          ) : view === 'policy' ? (
+            <PolicyView shell={shell} snap={snap} policy={policy} actions={actions} />
+          ) : view === 'invoice' ? (
+            <InvoiceView
+              key={selectedId ?? 0}
+              shell={shell}
+              snap={snap}
+              invoice={selected}
+              invoiceId={selectedId}
+              detail={detail && selected && detail.id === selected.id ? detail : null}
+              policy={policy}
+              linkKey={linkKey.invoiceId === selectedId ? linkKey.keyFragment : ''}
+              handoff={selectedId ? handoffs.get(selectedId) : undefined}
+              actions={actions}
+            />
+          ) : (
+            <Ledger shell={shell} snap={snap} />
+          )}
+        </div>
       </main>
 
       <footer class="foot">
@@ -469,7 +474,9 @@ function Setup() {
   return (
     <div class="panel">
       <div class="sec">
-        <h1>No vault address</h1>
+        <h1>
+          <Pixel text="No vault address" />
+        </h1>
         <p class="prose" style={{ marginTop: '10px' }}>
           This build does not know where TallyProtocol is deployed. Deploy the contracts, put the address in{' '}
           <span class="num">app/.env</span> as <span class="num">VITE_TALLY_PROTOCOL</span>, then rebuild.
