@@ -13,13 +13,14 @@ taped out on TapeOut (`CreditPolicyGate`) reads eleven facts the contract measur
 
 ## For judges
 
-The live app runs on X Layer mainnet and is served from DeWEB. Its vault uses a demo USDT with a faucet, so no real
-money is involved: you need OKX Wallet (or another EVM wallet) on X Layer and a little OKB for gas.
+The live app runs on X Layer mainnet; the page is one static file, served from GitHub Pages. Its vault uses a demo
+USDT with a faucet, so no real money is involved: you need OKX Wallet (or another EVM wallet) on X Layer and a little
+OKB for gas.
 
 <!-- Fill in after deploying, see "Deploy to X Layer mainnet". -->
 | | |
 |---|---|
-| App | `https://<id>.tapekit.org` |
+| App | [moudybk1.github.io/tallyx](https://moudybk1.github.io/tallyx/) |
 | Demo video | `<link>` |
 | TallyProtocol | [`0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E`](https://www.oklink.com/x-layer/evm/address/0xCB47C27b92C21c0d5ae93a4cBf3F8fCc200aFf9E) |
 | Policy adapter | [`0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d`](https://www.oklink.com/x-layer/evm/address/0x3F53997EE8ad7E83beFB083Db4F86d250adDA49d) |

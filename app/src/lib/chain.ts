@@ -1,14 +1,16 @@
 import {
-  createPublicClient,
-  createWalletClient,
+  createClient,
   custom,
   fallback,
   getAddress,
   http,
   type Abi,
   type Address,
+  type PublicClient,
   type TransactionReceipt,
+  type Transport,
 } from 'viem';
+import { getBlock, getBlockNumber, readContract, simulateContract, waitForTransactionReceipt, writeContract } from 'viem/actions';
 import { APP_CONFIG, chain, RPC_URLS, WALLET_RPC_URLS } from './config';
 import { ERC20_ABI } from './abi';
 
@@ -20,11 +22,25 @@ declare global {
   }
 }
 
-export const publicClient = createPublicClient({
+// Only the actions the page calls, imported one by one: createPublicClient and createWalletClient bundle every action
+// viem has (signature checks, ENS, blobs...), about 100 KB that kept the single file over DeWEB Launchpad's
+// 500,000-byte limit.
+const client = createClient({
   chain,
   transport: fallback(RPC_URLS.map((url) => http(url))),
   pollingInterval: 1_500,
 });
+// typed as viem's own PublicClient methods (types only: nothing more is bundled)
+type Actions = PublicClient<Transport, typeof chain>;
+const bound = <K extends keyof Actions>(action: (c: typeof client, p?: any) => unknown) =>
+  ((p?: any) => action(client, p)) as unknown as Actions[K];
+export const publicClient = {
+  getBlock: bound<'getBlock'>(getBlock),
+  getBlockNumber: bound<'getBlockNumber'>(getBlockNumber),
+  readContract: bound<'readContract'>(readContract),
+  simulateContract: bound<'simulateContract'>(simulateContract),
+  waitForTransactionReceipt: bound<'waitForTransactionReceipt'>(waitForTransactionReceipt),
+};
 
 // The anvil dev wallet comes first, or an installed OKX Wallet would take over a local rehearsal it cannot reach.
 // import.meta.env.DEV is false in production builds, so there the extensions are all that is looked at.
@@ -91,8 +107,7 @@ export async function sendTx(account: Address, call: Call, stage: Stage, beforeS
   await ensureChain(provider);
   beforeSign?.();
   stage('Confirm in your wallet');
-  const wallet = createWalletClient({ chain, transport: custom(provider) });
-  const hash = await wallet.writeContract(request as any);
+  const hash = await writeContract(createClient({ chain, transport: custom(provider) }), request as any);
   stage('Waiting for the network to confirm');
   const receipt = await publicClient.waitForTransactionReceipt({ hash }).catch(() => {
     // it was sent: say so with its hash, or the user may send it again (a second registration fails as a duplicate)
