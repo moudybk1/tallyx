@@ -10,7 +10,9 @@
 name: keeper
 on:
   schedule:
-    - cron: '*/5 * * * *' # GitHub's shortest interval; a run can start some minutes late when GitHub is busy
+    # every 5 minutes, off the hour's first minute, when GitHub is busiest and drops scheduled runs; a run can still
+    # start some minutes late
+    - cron: '3-58/5 * * * *'
   workflow_dispatch: # "Run workflow" on the Actions tab, to try it at once
 permissions:
   contents: read
