@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getAddress, parseEventLogs, type Address, type Hex } from 'viem';
-import { APP_CONFIG, chain, explorerUrl, IS_XLAYER, isConfigured } from './lib/config';
+import { APP_CONFIG, chain, explorerUrl, isConfigured } from './lib/config';
 import { connectedAccount, connectWallet, ensureAllowance, injectedProvider, okxAppLink, publicClient, sendTx, type Stage } from './lib/chain';
 import { readDetail, readPolicy, readSnapshot, ST, tally, usdt, type Detail, type Invoice, type Policy, type Snapshot } from './lib/tally';
 import { buildDewebInvoiceUrl, encryptInvoiceFile, parseHashFragment } from './lib/crypto';
@@ -411,14 +411,6 @@ export function App() {
   const selected = snap?.invoices.find((i) => Number(i.id) === selectedId);
   const txUrl = notice?.tx ? explorerUrl('tx', notice.tx) : null;
   const live = policy?.live !== false;
-  const foot = (
-    <footer class="foot">
-      <TallyMark />
-      <p>
-        Documents are encrypted in your browser and stay private. Wallets, amounts and due dates are public on {IS_XLAYER ? 'X Layer' : 'chain'}. Not audited.
-      </p>
-    </footer>
-  );
 
   return (
     <>
@@ -698,7 +690,6 @@ export function App() {
                 )}
               </div>
             </main>
-            {foot}
           </div>
         </div>
       )}
@@ -739,7 +730,6 @@ export function App() {
         )}
       </div>
 
-      {home && foot}
     </>
   );
 }
