@@ -98,34 +98,59 @@ a:hover { text-decoration-thickness: 2px; }
 .hero { position: relative; overflow: hidden; border-bottom: 1px solid var(--rule); }
 /* the board fills the left of the hero and fades out before it reaches the words */
 .hero-art {
-  position: absolute; inset: 0 auto 0 0; width: 56%; pointer-events: none;
-  -webkit-mask-image: linear-gradient(90deg, #000 62%, transparent 96%);
-  mask-image: linear-gradient(90deg, #000 62%, transparent 96%);
+  position: absolute; inset: 0 auto 0 0; width: 58%; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 80%, transparent);
+  mask-image: linear-gradient(90deg, #000 80%, transparent);
 }
-.chip { position: absolute; left: 50%; top: 54%; height: 112%; transform: translate(-50%, -50%); overflow: visible; }
-.hero-in { position: relative; max-width: 1200px; min-height: 380px; margin: 0 auto; padding: 48px 24px; display: flex; align-items: center; }
-.hero-copy { width: 46%; margin-left: auto; }
+.chip { position: absolute; left: 48%; top: 50%; height: 108%; transform: translate(-50%, -50%); overflow: visible; }
+.hero-in { position: relative; max-width: 1200px; min-height: 460px; margin: 0 auto; padding: 48px 24px; display: flex; align-items: center; }
+.hero-copy { width: 47%; margin-left: auto; }
 .hero-copy h1 { font-size: 48px; line-height: 1.04; }
 .hero-copy p { max-width: 46ch; margin-top: 20px; font-size: 15px; color: var(--stone); }
 .hero-copy .actions { margin-top: 24px; }
 
-.chip .wires { fill: none; stroke: var(--accent); stroke-width: 1.6; filter: drop-shadow(0 0 3px rgba(255, 90, 31, 0.9)); }
-.chip .wires circle { fill: var(--bg); }
+.chip .mosaic { opacity: 0.085; }
+.chip .far { fill: none; stroke: #4A1A08; stroke-width: 1.3; }
+.chip .far circle { fill: var(--bg); }
+
+/* Three weights of wire, so the board has depth: hot ones glow, the faintest barely catch the light.
+   On load each wire is drawn outwards from the socket, then its pad lights. */
+.chip .wires path { fill: none; stroke-dasharray: 1; animation: wire-on 1.5s var(--ease) both; }
+.chip .wires circle { fill: var(--bg); stroke-width: 1.6; animation: pad-on 0.4s ease-out both; }
+.chip .wires .t0 { stroke: #FF7A2E; stroke-width: 2.1; filter: drop-shadow(0 0 4px rgba(255, 98, 28, 0.95)); }
+.chip .wires .t1 { stroke: var(--accent); stroke-width: 1.5; filter: drop-shadow(0 0 2px rgba(255, 90, 31, 0.6)); }
+.chip .wires .t2 { stroke: #A3390F; stroke-width: 1.2; }
+.chip .wires circle.t0 { fill: #FFB24A; }
+@keyframes wire-on { from { stroke-dashoffset: 1; } }
+@keyframes pad-on { from { opacity: 0; } }
 /* a point of light leaves the chip along a wire */
 .chip .pulses path {
   fill: none; stroke: var(--hot); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 0.01 99.99;
-  filter: drop-shadow(0 0 4px var(--lit)); animation: run 5s linear infinite;
+  filter: drop-shadow(0 0 5px var(--lit)); animation: run 5s linear infinite;
 }
 @keyframes run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
-.chip .side-g { filter: drop-shadow(0 0 12px rgba(255, 120, 30, 0.75)); }
-.chip .side { fill: #7A2A05; }
+
+.chip .socket { fill: #0E0C0A; stroke: #3A2C20; stroke-width: 1.2; }
+.chip .socket-side { fill: #241A12; }
+.chip .socket-side.dark { fill: #17110C; }
+.chip .side-g { filter: drop-shadow(0 0 14px rgba(255, 120, 30, 0.8)); }
+.chip .side { fill: #6B2404; }
+.chip .side-lip { fill: #120E0B; }
 .chip .cell.hot { fill: #FFF0C4; }
 .chip .cell.lit { fill: #FFC247; }
 .chip .cell.acc { fill: #FF7A1A; }
 .chip .cell.dim { fill: #5A1E04; }
-.chip .lid { fill: #110E0C; stroke: #3A2D22; stroke-width: 1.5; }
-.chip .lid-inner { fill: none; stroke: #2A211A; }
-.chip .lid-mark { fill: none; stroke: var(--hot); stroke-width: 7; stroke-linecap: square; filter: drop-shadow(0 0 6px #FF6A1A); }
+.chip .cell.tw { animation: twinkle 3.4s ease-in-out infinite alternate; }
+@keyframes twinkle { 0%, 55% { opacity: 1; } 100% { opacity: 0.3; } }
+.chip .lid { stroke: #3A2D22; stroke-width: 1.2; }
+.chip .lid-inner { fill: none; stroke: #2C231C; }
+.chip .lid-dot { fill: #33281F; }
+.chip .lid-rim { fill: none; stroke: #FF9448; stroke-width: 2; filter: drop-shadow(0 0 5px #FF6A1A); }
+.chip .lid-mark {
+  fill: none; stroke: var(--hot); stroke-width: 8; stroke-linecap: square; filter: drop-shadow(0 0 7px #FF6A1A);
+  animation: breathe 3.8s ease-in-out infinite alternate;
+}
+@keyframes breathe { from { opacity: 0.72; } }
 
 /* ------------------------------------------------------------------ vault status line */
 .strip { border-bottom: 1px solid var(--rule); }
@@ -332,9 +357,11 @@ footer.foot { max-width: 1200px; margin: 0 auto; padding: 18px 24px 40px; border
 @media (max-width: 1100px) {
   .source { display: none; }
   .hero-copy h1 { font-size: 40px; }
+  .chip { left: 43%; height: 92%; }
 }
 @media (max-width: 980px) {
   .wallet .quiet { display: none; }
+  .chip { left: 45%; height: 76%; }
   .cols { grid-template-columns: minmax(0, 1fr); }
   .cols.invoice > .rail { grid-column: 1; grid-row: auto; }
 }
@@ -353,9 +380,9 @@ footer.foot { max-width: 1200px; margin: 0 auto; padding: 18px 24px 40px; border
   .hide-narrow { display: none; }
   h1 { font-size: 24px; }
   /* the chip sits above the words instead of beside them */
-  .hero-art { width: 100%; height: 230px; inset: 0 0 auto 0; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
-  .chip { top: 50%; height: 124%; }
-  .hero-in { min-height: 0; padding-top: 222px; padding-bottom: 28px; }
+  .hero-art { width: 100%; height: 250px; inset: 0 0 auto 0; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+  .chip { left: 50%; top: 48%; height: 128%; }
+  .hero-in { min-height: 0; padding-top: 232px; padding-bottom: 28px; }
   .hero-copy { width: auto; margin-left: 0; }
   .hero-copy h1 { font-size: 32px; }
   .hero-copy p { margin-top: 14px; }
