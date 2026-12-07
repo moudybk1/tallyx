@@ -227,22 +227,40 @@ export function Vault({ shell, snap, actions }: { shell: Shell; snap: Snapshot; 
   );
 }
 
+/** What one repaid advance paid the LPs, as TallyProtocol.previewSettlement worked it out when it was paid: the fee,
+ *  plus 0.20% of face value per started day late, out of the supplier's reserve.
+ *  ponytail: a written-off invoice paid later (recovered) pays no fee, but nothing in the invoice record tells it from a
+ *  late payment; it would be counted here. Telling them apart needs the InvoiceRecovered log. */
+function lpPaid(inv: Invoice): bigint {
+  const late = inv.settledAt > inv.dueDate ? (inv.settledAt - inv.dueDate + 86_399n) / 86_400n : 0n;
+  const reserve = inv.faceValue - inv.advanceAmount - inv.lpYieldFee - inv.protocolFee;
+  const penalty = (inv.faceValue * 20n * late) / 10_000n;
+  return inv.lpYieldFee + (penalty > reserve ? reserve : penalty);
+}
+
 /** The running total of LP fees, one point per repaid advance, in the order they were repaid (not on a time axis: a
  *  burst of repayments would pile up into one cliff). One series, so no legend: the heading names it. */
 function FeeChart({ repaid }: { repaid: Invoice[] }) {
   const [active, setActive] = useState<number | null>(null);
   let total = 0n;
-  const points = [{ inv: null as Invoice | null, total: 0n }, ...repaid.map((inv) => ({ inv, total: (total += inv.lpYieldFee) }))];
+  const points = [
+    { inv: null as Invoice | null, fee: 0n, total: 0n },
+    ...repaid.map((inv) => {
+      const fee = lpPaid(inv);
+      return { inv, fee, total: (total += fee) };
+    }),
+  ];
   const W = 640, H = 220, L = 52, R = 84, T = 18, B = 34;
   const top = total > 0n ? niceCeil(Number(total) / 1e6) : 1;
   const x = (i: number) => L + ((W - L - R) * i) / Math.max(1, points.length - 1);
-  const y = (v: bigint) => T + (H - T - B) * (1 - Number(v) / 1e6 / top);
-  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.total)}`).join('');
-  const area = `${line}L${x(points.length - 1)},${y(0n)}L${x(0)},${y(0n)}Z`;
+  const y = (v: number) => T + (H - T - B) * (1 - v / top);
+  const yOf = (v: bigint) => y(Number(v) / 1e6);
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${yOf(p.total)}`).join('');
+  const area = `${line}L${x(points.length - 1)},${y(0)}L${x(0)},${y(0)}Z`;
   const ticks = [0, top / 2, top];
   const last = points.length - 1;
-  const shown = active ?? null;
   const step = (W - L - R) / Math.max(1, last);
+  const hot = active === null ? undefined : points[active]; // the list can change under a hover
 
   return (
     <section class="panel" aria-labelledby="fees-h">
@@ -255,54 +273,59 @@ function FeeChart({ repaid }: { repaid: Invoice[] }) {
           <p class="prose">No advance has been repaid yet. Each one adds its fee here when the client pays.</p>
         ) : (
           <div class="chart" onPointerLeave={() => setActive(null)}>
-            <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Fees paid to liquidity providers: ${fmtUsdt(total)} USDT after ${plural(repaid.length, 'repaid advance')}.`}>
-              {ticks.map((t) => (
-                <g key={t}>
-                  <line class="grid" x1={L} x2={W - R} y1={y(BigInt(Math.round(t * 1e6)))} y2={y(BigInt(Math.round(t * 1e6)))} />
-                  <text class="axis" x={L - 10} y={y(BigInt(Math.round(t * 1e6))) + 4} text-anchor="end">
-                    {t % 1 ? t.toFixed(1) : t}
-                  </text>
-                </g>
-              ))}
-              <path class="area" d={area} />
-              <path class="line" d={line} />
-              {shown !== null && <line class="cross" x1={x(shown)} x2={x(shown)} y1={T} y2={H - B} />}
-              {points.map((p, i) => (
-                <g key={i}>
-                  <circle class={`dot ${shown === i ? 'on' : ''}`} cx={x(i)} cy={y(p.total)} r={4.5} />
-                  <text class="axis" x={x(i)} y={H - B + 20} text-anchor="middle">
-                    {p.inv ? `#${p.inv.id}` : 'start'}
-                  </text>
-                </g>
-              ))}
-              <text class="end" x={x(last) + 12} y={y(points[last].total) + 5}>
-                {fmtUsdt(points[last].total)}
-              </text>
-              {points.map((p, i) => (
-                <rect
-                  key={`hit-${i}`}
-                  class="hit"
-                  x={x(i) - step / 2}
-                  y={T}
-                  width={step}
-                  height={H - T - B + 24}
-                  tabIndex={0}
-                  aria-label={p.inv ? `After invoice ${p.inv.id}: ${fmtUsdt(p.total)} USDT` : 'Start: 0 USDT'}
-                  onPointerEnter={() => setActive(i)}
-                  onFocus={() => setActive(i)}
-                  onBlur={() => setActive(null)}
-                />
-              ))}
+            <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Fees paid to liquidity providers: ${fmtUsdt(total)} USDT after ${plural(repaid.length, 'repaid advance')}.`}>
+              <g aria-hidden="true">
+                {ticks.map((t) => (
+                  <g key={t}>
+                    <line class="grid" x1={L} x2={W - R} y1={y(t)} y2={y(t)} />
+                    <text class="axis" x={L - 10} y={y(t) + 4} text-anchor="end">
+                      {String(+t.toFixed(2))}
+                    </text>
+                  </g>
+                ))}
+                <path class="area" d={area} />
+                <path class="line" d={line} />
+                {hot && <line class="cross" x1={x(active!)} x2={x(active!)} y1={T} y2={H - B} />}
+                {points.map((p, i) => (
+                  <g key={i}>
+                    <circle class={`dot ${active === i ? 'on' : ''}`} cx={x(i)} cy={yOf(p.total)} r={4.5} />
+                    <text class="axis" x={x(i)} y={H - B + 20} text-anchor="middle">
+                      {p.inv ? `#${p.inv.id}` : 'start'}
+                    </text>
+                  </g>
+                ))}
+                <text class="end" x={x(last) + 12} y={yOf(points[last].total) + 5}>
+                  {fmtUsdt(points[last].total)}
+                </text>
+              </g>
+              {points.map((p, i) => {
+                // each point's hover band, kept inside the plot so it never reaches the column beside the chart
+                const x0 = Math.max(L - 12, x(i) - step / 2);
+                const x1 = Math.min(W - R + 12, x(i) + step / 2);
+                return (
+                  <rect
+                    key={`hit-${i}`}
+                    class="hit"
+                    role="img"
+                    x={x0}
+                    y={T}
+                    width={x1 - x0}
+                    height={H - T - B + 24}
+                    tabIndex={0}
+                    aria-label={p.inv ? `After invoice ${p.inv.id}: ${fmtUsdt(p.total)} USDT, of which ${fmtUsdt(p.fee)} from it` : 'Start: 0 USDT'}
+                    onPointerEnter={() => setActive(i)}
+                    onFocus={() => setActive(i)}
+                    onBlur={() => setActive(null)}
+                  />
+                );
+              })}
             </svg>
-            {shown !== null && (
-              // beside its point, on the side with room, and never up over the heading
-              <div class={`tip ${x(shown) > W / 2 ? 'flip' : ''}`} style={{ left: `${(x(shown) / W) * 100}%`, top: `max(26px, ${(y(points[shown].total) / H) * 100}%)` }} role="status">
-                <strong class="num">{fmtUsdt(points[shown].total)} USDT</strong>
-                <span>
-                  {points[shown].inv
-                    ? `+${fmtUsdt(points[shown].inv!.lpYieldFee)} when #${points[shown].inv!.id} was paid, ${fmtDate(points[shown].inv!.settledAt)}`
-                    : 'before the first repayment'}
-                </span>
+            {hot && (
+              // beside its point, on the side with room, and never up over the heading; the focused band's label already
+              // says the same to a screen reader
+              <div class={`tip ${x(active!) > W / 2 ? 'flip' : ''}`} style={{ left: `${(x(active!) / W) * 100}%`, top: `max(26px, ${(yOf(hot.total) / H) * 100}%)` }} aria-hidden="true">
+                <strong class="num">{fmtUsdt(hot.total)} USDT</strong>
+                <span>{hot.inv ? `+${fmtUsdt(hot.fee)} when #${hot.inv.id} was paid, ${fmtDate(hot.inv.settledAt)}` : 'before the first repayment'}</span>
               </div>
             )}
             <table class="sr-only">
@@ -320,7 +343,7 @@ function FeeChart({ repaid }: { repaid: Invoice[] }) {
                   <tr key={String(p.inv!.id)}>
                     <td>#{String(p.inv!.id)}</td>
                     <td>{fmtDate(p.inv!.settledAt)}</td>
-                    <td>{fmtUsdt(p.inv!.lpYieldFee)}</td>
+                    <td>{fmtUsdt(p.fee)}</td>
                     <td>{fmtUsdt(p.total)}</td>
                   </tr>
                 ))}

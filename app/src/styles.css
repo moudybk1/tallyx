@@ -172,7 +172,6 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 
 /* ------------------------------------------------------------------ the app: pages down a slate sidebar, the card beside it */
 .app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns 0.25s var(--ease); }
-.app.side-folded { grid-template-columns: var(--side-folded) minmax(0, 1fr); }
 .side {
   position: sticky; top: 0; z-index: 6; height: 100vh; height: 100dvh; overflow-x: hidden; overflow-y: auto;
   display: flex; flex-direction: column; gap: 18px; padding: 0 14px 16px;
@@ -270,6 +269,8 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 
 /* folded: a rail of icons; the page names show as tooltips */
 @media (min-width: 901px) {
+  .app.side-folded { grid-template-columns: var(--side-folded) minmax(0, 1fr); }
+  .app.side-folded ~ .notices { left: calc(var(--side-folded) + var(--gut)); }
   .side.folded { padding: 0 10px 16px; }
   .side.folded .side-head { justify-content: center; }
   .side.folded .brand { padding: 0; }
@@ -286,7 +287,6 @@ main.page:focus { outline: none; } /* focused on page change for screen readers,
 .app .page { flex: 1; padding: clamp(16px, 2.4vw, 36px) var(--gut) 64px; }
 .app .card { max-width: 1320px; margin: 0 auto; padding: clamp(24px, 2.6vw, 44px); }
 .app ~ .notices { left: calc(var(--side) + var(--gut)); }
-.app.side-folded ~ .notices { left: calc(var(--side-folded) + var(--gut)); }
 
 /* the scenes down the right edge, as on the Raven site: a rail, a dot per scene, the current one named */
 .chapters {
@@ -544,6 +544,13 @@ input[type='checkbox'] { accent-color: var(--accent); width: 16px; height: 16px;
   .summary > div:nth-child(3) { border-left: 0; }
   .summary > div:nth-child(n + 3) { border-top: 1px solid var(--rule); }
 }
+@media (max-width: 520px) {
+  .summary { grid-template-columns: minmax(0, 1fr); }
+  .summary > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 12px; padding: 14px 16px; }
+  .summary > div + div { border-left: 0; border-top: 1px solid var(--rule); }
+  .summary dd.num { grid-column: 2; grid-row: 1; margin: 0; font-size: 20px; }
+  .summary dd.sub { grid-column: 1 / -1; margin: 0; }
+}
 
 /* the ledger's states, each with its count */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -677,6 +684,7 @@ details[open] > summary { margin-bottom: 14px; }
 /* ------------------------------------------------------------------ guide */
 .guide .page-head .sub { margin-top: 14px; }
 .guide .rail { position: sticky; top: 24px; }
+@media (max-height: 780px) { .guide .rail { position: static; } }
 .guide .sec > h2 { margin-bottom: 16px; }
 .guide .prose + .prose, .guide .prose + ul, .guide ul + table { margin-top: 14px; }
 .guide em { font-style: normal; font-weight: 600; color: var(--ink); }

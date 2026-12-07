@@ -53,4 +53,5 @@ export const TALLY_ABI = parseAbi([
   'event InvoiceCreated(uint256 indexed id, address indexed supplier, address indexed client, uint256 faceValue, uint64 dueDate, uint8 pricingTier, bytes32 docCommitment, string storageRef)',
   'event AdvanceFunded(uint256 indexed id, address indexed supplier, uint256 advanceAmount, uint8 tier)',
   'event InvoiceSettled(uint256 indexed id, address indexed payer, bool wasFactored, uint256 baseLpYield, uint256 latePenaltyToLp, uint256 protocolFee, uint256 supplierPayout)',
+  'event InvoiceRecovered(uint256 indexed id, address indexed payer, uint256 amount)',
 ]);

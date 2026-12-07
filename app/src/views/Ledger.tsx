@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Shell } from '../App';
 import { Addr, invoiceState, State, TIER_PCT } from '../components';
 import { explorerUrl } from '../lib/config';
@@ -8,20 +8,23 @@ import { invoiceTx, latestStep, ST, type Invoice, type InvoiceTx, type Snapshot 
 type Step = InvoiceTx['step'];
 const txKey = (inv: Invoice, step: Step) => `${inv.id}:${step}`;
 
-/** The ledger's filter: where an invoice is in its life, by the contract's status. */
+/** The ledger's filter: where an invoice is in its life, split the way the rows' state labels split it. */
 const GROUPS = [
   ['awaiting', 'Awaiting client'],
   ['accepted', 'Accepted'],
   ['advanced', 'Advanced'],
+  ['overdue', 'Overdue'],
   ['paid', 'Paid'],
-  ['closed', 'Closed'],
+  ['trouble', 'Disputed or written off'],
+  ['closed', 'Cancelled or expired'],
 ] as const;
 type Group = (typeof GROUPS)[number][0];
-const groupOf = (inv: Invoice): Group =>
-  inv.status === ST.CREATED ? 'awaiting'
+const groupOf = (inv: Invoice, now: bigint): Group =>
+  inv.status === ST.CREATED ? (now > inv.dueDate ? 'closed' : 'awaiting')
   : inv.status === ST.ACCEPTED ? 'accepted'
-  : inv.status === ST.FUNDED ? 'advanced'
+  : inv.status === ST.FUNDED ? (now > inv.dueDate ? 'overdue' : 'advanced')
   : inv.status === ST.SETTLED ? 'paid'
+  : inv.status === ST.DISPUTED || inv.status === ST.DEFAULTED ? 'trouble'
   : 'closed';
 
 type Event = { inv: Invoice; step: Step; at: bigint };
@@ -44,22 +47,29 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
   const { account } = shell;
   const all = [...snap.invoices].reverse(); // newest first
   const mine = mineOnly && account ? all.filter((i) => sameAddr(i.supplier, account) || sameAddr(i.client, account)) : all;
-  const rows = group === 'all' ? mine : mine.filter((i) => groupOf(i) === group);
   const counts = new Map<Group, number>();
-  for (const inv of mine) counts.set(groupOf(inv), (counts.get(groupOf(inv)) ?? 0) + 1);
+  for (const inv of mine) counts.set(groupOf(inv, snap.now), (counts.get(groupOf(inv, snap.now)) ?? 0) + 1);
+  // a chosen state that no longer has an invoice in it (one moved on, or Mine hid it) falls back to all of them
+  const shown = group !== 'all' && counts.get(group) ? group : 'all';
+  const rows = shown === 'all' ? mine : mine.filter((i) => groupOf(i, snap.now) === shown);
   const events = eventsOf(all).slice(0, ACTIVITY);
 
-  // transactions, one lookup at a time (the public RPC refuses bursts): the rows' latest steps, then the activity's.
-  // Each answer is kept even if the filter has moved on, so no lookup is ever made twice.
+  // transactions, one lookup at a time (the public RPC refuses bursts): every invoice's latest step, newest first, then
+  // the activity's. The list does not follow the filter, and a lookup in flight holds the next one back.
   const [txs, setTxs] = useState<Record<string, InvoiceTx | null>>({});
-  const next = [...rows.map((inv) => ({ inv, step: latestStep(inv) })), ...events].find(({ inv, step }) => !(txKey(inv, step) in txs));
+  const inFlight = useRef(false);
+  const next = [...all.map((inv) => ({ inv, step: latestStep(inv) })), ...events].find(({ inv, step }) => !(txKey(inv, step) in txs));
   const nextKey = next ? txKey(next.inv, next.step) : '';
   useEffect(() => {
-    if (!next) return;
+    if (!next || inFlight.current) return;
+    inFlight.current = true;
     invoiceTx(next.inv, snap.head, snap.now, next.step)
       .catch(() => null)
-      .then((tx) => setTxs((t) => ({ ...t, [nextKey]: tx })));
-  }, [nextKey]);
+      .then((tx) => {
+        inFlight.current = false;
+        setTxs((t) => ({ ...t, [nextKey]: tx }));
+      });
+  }, [nextKey, Object.keys(txs).length]);
 
   return (
     <>
@@ -86,11 +96,11 @@ export function Ledger({ shell, snap }: { shell: Shell; snap: Snapshot }) {
 
       {mine.length > 0 && (
         <div class="filters" role="group" aria-label="Filter by state">
-          <button aria-pressed={group === 'all'} onClick={() => setGroup('all')}>
+          <button aria-pressed={shown === 'all'} onClick={() => setGroup('all')}>
             All <span class="num">{mine.length}</span>
           </button>
           {GROUPS.filter(([g]) => counts.get(g)).map(([g, label]) => (
-            <button key={g} aria-pressed={group === g} onClick={() => setGroup(g)}>
+            <button key={g} aria-pressed={shown === g} onClick={() => setGroup(g)}>
               {label} <span class="num">{counts.get(g)}</span>
             </button>
           ))}

@@ -70,13 +70,14 @@ export async function invoiceTx(inv: Invoice, head: bigint, now: bigint, step = 
   const kept = stored(key);
   if (kept) return { hash: kept as Hex, step };
 
-  const event = getAbiItem({ abi: TALLY_ABI, name });
+  // a written-off invoice paid later records its payment as InvoiceRecovered; both are asked in the same query
+  const events = (step === 'paid' ? [name, 'InvoiceRecovered' as const] : [name]).map((n) => getAbiItem({ abi: TALLY_ABI, name: n }));
   const find = async (around: bigint) => {
     const range = IS_XLAYER
       ? { fromBlock: around > 50n ? around - 50n : 0n, toBlock: around + 49n < head ? around + 49n : head }
       : { fromBlock: 0n, toBlock: head }; // a local chain has no range limit, and its blocks keep no pace
-    const logs = await publicClient.getLogs({ address: tally.address, event, args: { id: inv.id }, ...range } as any);
-    return (logs.at(-1) as { transactionHash?: Hex } | undefined)?.transactionHash;
+    const logs = (await publicClient.getLogs({ address: tally.address, events, ...range } as any)) as { args?: { id?: bigint }; transactionHash?: Hex }[];
+    return logs.filter((l) => l.args?.id === inv.id).at(-1)?.transactionHash;
   };
   let block = head - (now - at);
   let hash = await find(block);

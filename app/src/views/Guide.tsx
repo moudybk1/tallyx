@@ -238,6 +238,10 @@ export function Guide({ shell }: { shell: Shell }) {
               clients pay. No more than 85% of the vault is ever out in advances, and deposits pause while an overdue advance
               is marked down.
             </p>
+            <p class="prose">
+              The contracts are tested but not audited. This vault runs on a demo USDT with no value, which{' '}
+              <strong>Get demo USDT</strong> in the sidebar mints.
+            </p>
           </Section>
 
           <Section id="privacy" title="What is public">
