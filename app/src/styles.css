@@ -169,7 +169,6 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 }
 .brand { display: flex; align-items: center; padding: 10px 0; border: 0; background: none; cursor: pointer; color: var(--ink); }
 .brand svg { display: block; }
-.wallet .num { text-transform: none; letter-spacing: 0; }
 
 /* ------------------------------------------------------------------ the app: pages down a slate sidebar, the card beside it */
 .app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns 0.25s var(--ease); }
@@ -181,17 +180,11 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 }
 .side-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: var(--bar); }
 .side .brand { padding: 0 12px; }
-.side-fold {
-  flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 4px;
-  background: none; color: var(--muted); cursor: pointer; transition: background 0.15s, color 0.15s;
-}
-.side-fold:hover { background: var(--raise); color: var(--ink); }
-.side-fold svg { transition: transform 0.25s var(--ease); }
 .side-label {
   margin: 0 0 6px; padding: 0 12px; white-space: nowrap;
   font: 500 11px/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: #64748B;
 }
-.side-nav { display: grid; gap: 18px; }
+.side-nav { flex: 1; display: grid; align-content: start; gap: 18px; } /* grows, so the vault and the wallet sit at the foot */
 .side-group { display: grid; gap: 2px; }
 .side-nav button {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 0 12px;
@@ -206,7 +199,7 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 .side-nav .count { margin-left: auto; min-width: 22px; padding: 3px 6px; border-radius: 2px; background: rgba(148, 163, 184, 0.12); font-size: 11.5px; text-align: center; color: var(--stone); }
 
 /* the vault at a glance: live figures, and how close the vault is to its 85% cap */
-.side-vault { margin-top: auto; padding: 14px 12px 12px; border: 1px solid var(--rule); border-radius: 2px; background: rgba(15, 23, 42, 0.6); }
+.side-vault { padding: 14px 12px 12px; border: 1px solid var(--rule); border-radius: 2px; background: rgba(15, 23, 42, 0.6); }
 .side-vault .side-label { padding: 0; margin-bottom: 10px; }
 .side-vault dl { display: grid; gap: 6px; }
 .side-vault dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; }
@@ -216,23 +209,55 @@ h3 .star { width: 9px; height: 9px; margin-left: 8px; }
 .meter i { position: absolute; inset: 0 auto 0 0; max-width: 100%; border-radius: 2px; background: var(--sky); }
 .meter b { position: absolute; left: 85%; top: -3px; width: 1px; height: 10px; background: var(--muted); }
 
+/* the foot: the collapse toggle, then the wallet, then the demo faucet once a wallet is in */
 .side-foot { display: grid; gap: 8px; }
-.side-foot .tag { width: 100%; min-height: 40px; padding: 0 12px; }
-.side-foot .wallet { justify-content: flex-start; gap: 12px; padding: 9px 12px; }
-.side-foot .wallet svg { flex: none; }
-.wallet-text { display: grid; gap: 5px; text-align: left; }
+.side-fold {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 36px; padding: 0 12px;
+  border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; white-space: nowrap;
+  font: 500 14px/1 var(--sans); transition: background 0.15s, color 0.15s;
+}
+.side-fold:hover { background: rgba(248, 250, 252, 0.05); color: var(--ink); }
+.side-fold svg { flex: none; transition: transform 0.25s var(--ease); }
+.connect, .account {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px;
+  border-radius: 4px; cursor: pointer; text-align: left; white-space: nowrap;
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.18s var(--ease);
+}
+.connect:active, .account:active { transform: translateY(1px); }
+.connect svg { flex: none; }
+.connect {
+  justify-content: center; border: 1px solid var(--accent); background: var(--accent); color: var(--on-accent);
+  font: 600 14.5px/1 var(--sans); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(2, 6, 23, 0.5);
+}
+.connect:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+.connect.wait { border-color: var(--rule-strong); background: var(--raise); color: var(--stone); box-shadow: none; }
+.account { gap: 12px; min-height: 52px; padding: 0 12px; border: 1px solid var(--rule-strong); background: var(--panel); color: var(--ink); }
+.account:hover { border-color: var(--btn-bdr); background: var(--raise); }
+.avatar {
+  position: relative; flex: none; width: 28px; height: 28px; border-radius: 50%;
+  background: linear-gradient(135deg, hsl(var(--h) 80% 64%), hsl(calc(var(--h) + 70) 70% 40%));
+}
+.avatar::after { /* connected */
+  content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid var(--panel); background: var(--ok-ink); transition: border-color 0.18s;
+}
+.account:hover .avatar::after { border-color: var(--raise); }
+.wallet-text { display: grid; gap: 5px; }
+.account .num { font-size: 13px; letter-spacing: 0; }
+.account .quiet { font-size: 12px; }
+.side-foot .faucet { width: 100%; min-height: 36px; justify-content: center; border-color: var(--rule-strong); color: var(--stone); }
+.side-foot .faucet:hover:not(:disabled) { border-color: var(--ink); }
 
 /* folded: a rail of icons; the page names show as tooltips */
 @media (min-width: 901px) {
   .side.folded { padding: 0 10px 16px; }
-  .side.folded .side-head { flex-direction: column; justify-content: center; gap: 6px; height: auto; padding: 14px 0 4px; }
+  .side.folded .side-head { justify-content: center; }
   .side.folded .brand { padding: 0; }
   .side.folded .side-fold svg { transform: rotate(180deg); }
   .side.folded .side-label, .side.folded .side-text, .side.folded .count, .side.folded .side-vault, .side.folded .faucet, .side.folded .wallet-text { display: none; }
   .side.folded .side-nav { gap: 0; }
   .side.folded .side-group + .side-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
-  .side.folded .side-nav button, .side.folded .side-foot .wallet { justify-content: center; padding: 0; }
-  .side.folded .side-foot { margin-top: auto; }
+  .side.folded .side-nav button, .side.folded .side-fold, .side.folded .connect, .side.folded .account { justify-content: center; padding: 0; }
 }
 .app-main { min-width: 0; display: flex; flex-direction: column; }
 main.page:focus { outline: none; } /* focused on page change for screen readers, not as a visible control */
@@ -513,13 +538,15 @@ footer.foot svg { flex: none; color: var(--ink); }
   }
   .side-head { grid-area: brand; }
   .side .brand { padding: 0; }
-  .side-fold, .side-label, .side-vault, .side-foot .wallet svg { display: none; }
+  .side-fold, .side-label, .side-vault, .connect svg { display: none; }
   .side-nav { grid-area: nav; display: flex; gap: 4px; margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut) 10px; overflow-x: auto; scrollbar-width: none; }
   .side-group { display: contents; }
   .side-nav button { flex: none; width: auto; min-height: 38px; font-size: 14px; }
   .side-foot { grid-area: foot; margin: 0; display: flex; justify-content: flex-end; align-items: center; }
-  .side-foot .tag { width: auto; min-height: 34px; padding: 0 9px; }
-  .side-foot .wallet { align-items: center; padding: 0 9px; }
+  .side-foot .faucet { width: auto; min-height: 34px; padding: 0 9px; }
+  .connect, .account { width: auto; min-height: 36px; padding: 0 12px; border-radius: 4px; }
+  .account { gap: 8px; padding-left: 8px; }
+  .avatar { width: 20px; height: 20px; }
   .wallet-text { display: flex; gap: 8px; }
   .app ~ .notices { left: var(--edge); }
   h1 { font-size: 24px; }
@@ -533,6 +560,7 @@ footer.foot svg { flex: none; color: var(--ink); }
   :root { --bar: 58px; }
   .tag { min-height: 34px; }
   .side-nav svg { display: none; } /* all four pages fit across a phone without the icons */
+  .side .brand svg { height: 30px; width: auto; } /* leaves room for the wallet beside it */
   .side-nav button { padding: 0 8px; }
   .side-text[data-short] { font-size: 0; }
   .side-text[data-short]::after { content: attr(data-short); font-size: 14px; }

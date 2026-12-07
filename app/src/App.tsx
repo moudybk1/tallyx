@@ -529,9 +529,6 @@ export function App() {
               <button class="brand" onClick={() => go('home')} aria-label="Tally, home">
                 {folded ? <TallyMark size={30} /> : <TallyLogo />}
               </button>
-              <button class="side-fold" onClick={fold} aria-expanded={!folded} aria-label={folded ? 'Show the sidebar' : 'Fold the sidebar'} title={folded ? 'Show the sidebar' : 'Fold the sidebar'}>
-                <PageIcon page="fold" />
-              </button>
             </div>
             <nav class="side-nav" aria-label="Pages">
               {SIDE_GROUPS.map(([group, items]) => (
@@ -588,22 +585,31 @@ export function App() {
               </section>
             )}
             <div class="side-foot">
+              <button class="side-fold" onClick={fold} aria-expanded={!folded} aria-label={folded ? 'Expand the sidebar' : 'Collapse the sidebar'} title={folded ? 'Expand the sidebar' : undefined}>
+                <PageIcon page="fold" />
+                <span class="side-text">Collapse</span>
+              </button>
+              {account ? (
+                <button class="account" onClick={connect} title={account}>
+                  {/* the address's own colour, so a switched account is plain at a glance */}
+                  <span class="avatar" style={{ '--h': parseInt(account.slice(2, 5), 16) % 360 }} />
+                  <span class="wallet-text">
+                    <span class="num">{shortAddr(account)}</span>
+                    {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
+                  </span>
+                </button>
+              ) : (
+                // plain until the wallet has said whether it is already connected, so it does not flash blue first
+                <button class={`connect ${walletKnown ? '' : 'wait'}`} onClick={connect} aria-label="Connect wallet" title={folded ? 'Connect wallet' : undefined}>
+                  <PageIcon page="wallet" />
+                  <span class="wallet-text">Connect wallet</span>
+                </button>
+              )}
               {APP_CONFIG.enableFaucet && account && (
                 <button class="tag faucet" disabled={!!busy} onClick={() => actions.faucet()} title="10,000 demo USDT to your wallet">
                   Get<span class="hide-narrow"> demo</span> USDT
                 </button>
               )}
-              <button class={`tag wallet ${account || !walletKnown ? '' : 'lit'}`} onClick={connect} title={account ?? 'Connect wallet'}>
-                <PageIcon page="wallet" />
-                {account ? (
-                  <span class="wallet-text">
-                    <span class="num">{shortAddr(account)}</span>
-                    {snap?.wallet && <span class="num quiet hide-narrow">{fmtUsdt(snap.wallet.usdt)} USDT</span>}
-                  </span>
-                ) : (
-                  <span class="wallet-text">Connect wallet</span>
-                )}
-              </button>
             </div>
           </aside>
 
